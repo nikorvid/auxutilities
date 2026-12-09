@@ -9,6 +9,8 @@
 # The module import and the first assertion deliberately name `REPLACE_ME`, so
 # this file does NOT run until you replace them. That is intended: a green run
 # must mean your module and command were exercised, never the example.
+# A validation command additionally needs the findings + `--fail` section near
+# the end; a one-sided test passes a checker that never reports anything.
 # The import is relative to the test file: `tests/../utilities/<group>.nu`.
 # Use the module path, not `../mod.nu` — the aggregator resolves even when the
 # module is unregistered. (`use _assert.nu *` only resolves after the copy,
@@ -42,6 +44,24 @@ let failure = (try {
 
         assert-equal (open --raw $target | str trim) "hello" "fixture is readable"
         assert-equal ($fixture | path exists) true "fixture directory exists"
+
+        # --- validation command: findings AND the gate ---------------------
+        #
+        # Skip this unless the group is a checker (templates/check-command.nu).
+        # A checker is not proven by "it ran": assert the finding list as data,
+        # then assert that --fail turns the same input into a one-line raise.
+        # Both halves matter — a checker that returns [] for broken input and
+        # one that raises without --fail each pass a single-sided test.
+        #
+        # let dirty = ($fixture | path join 'dirty.txt')
+        # ['clean' 'bad  '] | str join (char nl) | save -f $dirty
+        # let findings = (REPLACE_CHECK [$dirty])
+        # assert-equal ($findings | where kind == 'finding' | select line message) [
+        #     {line: 2, message: 'trailing whitespace'}
+        # ] "the checker reports the offending line"
+        # assert-equal ($findings | where kind == 'skipped') [] "the fixture was read"
+        # assert-raises { REPLACE_CHECK [$dirty] --fail } --match 'finding' "the gate raises"
+
         null
     } catch { |err|
         ($err.msg? | default "assertion failed")

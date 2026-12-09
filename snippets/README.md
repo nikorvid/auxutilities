@@ -44,14 +44,16 @@ Every `aux-` name used in these files is checked against the catalogue — see
 | What is missing here, which capability can work | [`diagnostics.nu`](diagnostics.nu) | `aux-deps-check`, `aux-tool-check`, `aux-semver-compare`, `aux-rust-path`, `aux-with-rust-env`, `aux-with-path`, `aux-find-command` |
 | Read INDEX.md as data, search it by intent, verify it | [`catalogue.nu`](catalogue.nu) | `aux-catalog`, `aux-catalog-check`, `aux-find-command` |
 | Can this machine do X today? One row per capability | [`readiness.nu`](readiness.nu) | `aux-deps-check`, `aux-semver-compare` |
+| Run a build/test and keep its exit + stderr; time a step; drive a `.ps1` | [`running-things.nu`](running-things.nu) | `aux-run`, `aux-time`, `aux-ps` |
+| Parse-check `.nu`, name-check docs, verify INDEX before a commit | [`verifying-things.nu`](verifying-things.nu) | `aux-nu-check`, `aux-name-check`, `aux-catalog-check` |
 | Holding an error? Match the message, get the one-line fix | [`troubleshooting.md`](troubleshooting.md) | every module (error text) |
 | Writing an `execute` call: correct parameter, paths, parallelism | [`code-mode.md`](code-mode.md) | `execute`, `search`, `tools.nushell.evaluate` |
 
 ## Troubleshooting by message
 
 [`troubleshooting.md`](troubleshooting.md) is the error-first Markdown recipe:
-it is keyed on the exact error strings the library raises, not on a task. Start there
-when you already have a failure — `backup already exists:` goes to
+it is keyed on the exact error strings the library raises, not on a task.
+Start there when you already have a failure — `backup already exists:` goes to
 `edit-safely.nu`, `no such window:` to `windows-observe.nu`, and so on. Each
 entry quotes the fragment verbatim from `utilities/` so it is greppable.
 
@@ -78,6 +80,8 @@ than one snippet; the primary one is listed first.
 | `diagnostics.nu` | `02-git.nu` | `aux-deps-check`, `aux-tool-check`, `aux-semver-compare`, `aux-rust-path`, `aux-with-rust-env`, `aux-with-path` |
 | `catalogue.nu` | `01-search.nu` | `aux-catalog`, `aux-catalog-check`, `aux-find-command` |
 | `readiness.nu` | `02-git.nu` | `aux-deps-check`, `aux-semver-compare` |
+| `running-things.nu` | — no example yet (`nu examples/coverage.nu` lists it) | `aux-run`, `aux-time`, `aux-ps` |
+| `verifying-things.nu` | — no example yet (`nu examples/coverage.nu` lists it) | `aux-nu-check`, `aux-name-check`, `aux-catalog-check` |
 
 The example coverage check is `nu examples/coverage.nu`; it proves every
 catalogued command appears in at least one example. The guard below is the
@@ -85,38 +89,33 @@ snippets-side counterpart: it proves every command a recipe *mentions* exists.
 
 ## Command guard
 
-Every `aux-` name used in `snippets/*.nu` must resolve to a row in
-`INDEX.md`/`aux-catalog`; a miss is a typo or a stale name. Run this from the
-repository root:
+Every `aux-` name used in `snippets/` must resolve to a row in
+`INDEX.md`/`aux-catalog`; a miss is a typo or a stale name. The whole check is
+one call, from the repository root:
 
 ```nu
 use ./mod.nu *
-
-let known = (aux-catalog | get command)
-let used = (
-  ls snippets/*.nu
-  | each { |f|
-      open --raw $f.name
-      | parse -r '(aux-[a-z0-9-]+)(\*?)'
-      | each { |m| if $m.capture1 == '*' { $m.capture0 + '*' } else { $m.capture0 } }
-    }
-  | flatten
-)
-let unresolved = ($used | where { |n|
-    let prefix = ($n | str replace '*' '')
-    if ($n | str ends-with '*') {
-      ($known | where { |k| $k | str starts-with $prefix } | is-empty)
-    } else {
-      $n not-in $known
-    }
-  }
-  | uniq
-  | sort
-)
-{names: ($used | uniq | length), unresolved: $unresolved}
+aux-name-check (glob 'snippets/*.nu')
+# {checked: 39, files: 13, unknown: []}
 ```
 
-Result on this tree: `{names: 42, unresolved: []}` — 42 distinct `aux-` names,
-all documented. `aux-process-*`-style family references are matched by prefix,
-not reported as misses. The same check runs live as section 5 of
-[`catalogue.nu`](catalogue.nu), which raises if the list is ever non-empty.
+`unknown` lists `{file, line, name}` records in file and line order. `--fail`
+raises with all of them instead of returning, which is what a hook wants:
+
+```nu
+aux-name-check (glob 'snippets/*.nu') --fail
+```
+
+The scan rule is `aux-name-check`'s, so it is predictable: comment lines are
+skipped, a `.nu` file is read line by line, and a `.md` file only inside fenced
+`nu` blocks. To catch a stale name in prose after a rename, pass the docs too:
+
+```nu
+let prose = ((glob 'docs/**/*.md') | append ['README.md' 'AGENTS.md'])
+aux-name-check ((glob 'snippets/*.nu') | append $prose) --fail
+```
+
+Names match as whole tokens, so `aux-grep` is not satisfied by
+`aux-grep-count`, and each file reports a name once at its first line. The
+hand-rolled check in section 5 of [`catalogue.nu`](catalogue.nu) still runs for
+the `aux-process-*` family-prefix form; the command above is authoritative.

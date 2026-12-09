@@ -7,7 +7,7 @@ PowerShell 5.1 scripts. They fall into two groups:
 | `win32.ps1` | Library backend | `utilities/win32.nu` | Screenshot, menu click, dialog list/accept, window list/focus/post, mouse click. |
 | `process.ps1` | Library backend | `utilities/process.nu` | Enumerate processes with command line and start time from `Win32_Process`. |
 | `make-fixtures.ps1` | Project tooling | Developers / CI | Regenerate the binary fixtures in `tests/fixtures/`. |
-| `check.ps1` | Project tooling | Developers before a push | Run tests, examples, catalogue check, fixture verify, and require a clean tree. |
+| `check.ps1` | Project tooling | Developers before a push | Run tests, examples, catalogue, syntax, name, sample, fixture and clean-tree checks. |
 
 The two **backends** are implementation details: Nushell commands invoke them,
 parse their JSON/`OK` output, and never expose the flags directly except through
@@ -61,8 +61,16 @@ The pre-push gate. From the repository root it runs, in order:
 1. `nu tests\run-tests.nu` (exit 0);
 2. `nu examples\run-all.nu` (exit 0);
 3. `aux-catalog-check` — catalogue drift must produce zero findings;
-4. `scripts\make-fixtures.ps1 -Verify` — every fixture must match;
-5. `git status --porcelain` — lists uncommitted paths and fails if any exist.
+4. `aux-nu-check` over `utilities\*.nu` and `tests\*.nu` — no `Error`
+   diagnostics (the count is reported);
+5. `aux-name-check` over `snippets\*.nu`, `examples\*.nu`, `docs\*.md`,
+   `SKILL.md`, `AGENTS.md`, `README.md` — no unknown `aux-` names (the
+   `checked` count and the unknown list are reported);
+6. `aux-doc-samples` over `SKILL.md`, `README.md`, `AGENTS.md`, `docs\*.md` —
+   no `fail` status. This section reports `SKIP (aux-doc-samples not yet built)`
+   while the command does not exist, so it can be wired in later;
+7. `scripts\make-fixtures.ps1 -Verify` — every fixture must match;
+8. `git status --porcelain` — lists uncommitted paths and fails if any exist.
 
 It stops at the first hard failure; the remaining sections are reported as
 `SKIP` (blocked by the failed one) instead of running. Output is captured, so
@@ -74,15 +82,16 @@ The exit code is 0 only when every section passed.
 # full gate, immediately before `git push`
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\check.ps1
 
-# partial run while iterating (about 20 s instead of 50 s)
+# partial run while iterating (about 20 s instead of 60 s)
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\check.ps1 -SkipExamples -AllowDirty
 ```
 
 | Switch | Effect |
 | --- | --- |
 | `-SkipExamples` | Skip section 2 (the ~30 s example run). |
-| `-SkipFixtures` | Skip section 4 (fixture verification). |
-| `-AllowDirty` | Report uncommitted paths but pass section 5. |
+| `-SkipChecks` | Skip sections 4-6 (syntax, names, samples). |
+| `-SkipFixtures` | Skip section 7 (fixture verification). |
+| `-AllowDirty` | Report uncommitted paths but pass section 8. |
 
 A section skipped by a switch is `SKIP` and does not fail the run. It is
 intentionally strict: run the full form after committing, immediately before

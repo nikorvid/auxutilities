@@ -7,19 +7,24 @@
 # The copyable files live in templates/ — do not duplicate them here:
 #   templates/module.nu    the full group-module starter (this file is the
 #                          trimmed version already in the live tree)
+#   templates/check-command.nu  a validation command: findings as data,
+#                          --fail gate, skipped rows, documented limits
 #   templates/test.nu      the test skeleton
 #   templates/index-row.md the INDEX row shape and signature-cell rules
 #   templates/doc-section.md  the AGENTS.md section shape
-#   templates/README.md    which template for what, and the order of operations
+#   templates/WALKTHROUGH.md  the full ordered procedure
+#   templates/README.md    which template for what
 #
 # After copying:
-#   1. add `export use <group>.nu *` to utilities/mod.nu
+#   1. add `export use <group>.nu *` to utilities/mod.nu — without it the file
+#      is not loaded and the command is not visible to users or the suite
 #   2. copy templates/test.nu to tests/<group>_test.nu — a hyphen in the module
 #      name becomes an underscore (`dev-env.nu` -> `tests/dev_env_test.nu`);
 #      the import must be `use ../utilities/<group>.nu *` (relative to tests/,
 #      not the aggregator `../mod.nu`)
 #   3. add one INDEX.md row per exported command (see templates/index-row.md)
-#   4. run `nu tests/run-tests.nu` (or just your own test while iterating)
+#      and run `aux-catalog-check`
+#   4. run `aux-nu-check` on the module and test, then `nu tests/run-tests.nu`
 #
 # Only `export def` is public; a private `def` stays inside the module.
 

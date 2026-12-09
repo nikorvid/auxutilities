@@ -4,7 +4,7 @@ How the library is put together, why it is shaped this way, and where a change b
 
 ## Module map
 
-The library is 43 commands in 15 module files under `utilities/` — 14 working groups plus `example.nu` (the `aux-hello` smoke test kept as a template reference). Each file is a Nushell module and `export use`s its commands.
+The library is 49 commands in 20 module files under `utilities/` — 19 working groups plus `example.nu` (the `aux-hello` smoke test kept as a template reference). Each file is a Nushell module and `export use`s its commands.
 
 | Module | Commands | Owns | Windows-only |
 | --- | --- | --- | --- |
@@ -13,12 +13,17 @@ The library is 43 commands in 15 module files under `utilities/` — 14 working 
 | `catalog-check.nu` | 1 | Comparing `INDEX.md` against the live, loaded commands. | no |
 | `deps.nu` | 2 | External-tool resolution report and numeric version comparison. | no (OS-aware) |
 | `dev-env.nu` | 3 | PATH prepending, Rust/MSYS2 environment, the UCRT bin path. | partly (`aux-rust-path` is MSYS2/Windows) |
+| `doccheck.nu` | 1 | Extracting and running the fenced `nu` samples in Markdown docs. | no |
 | `example.nu` | 1 | `aux-hello` smoke test. | no |
 | `git.nu` | 4 | Repo root, branch, porcelain status, recent log. | no (needs `git`) |
 | `log.nu` | 2 | Parsing build/engine logs; error-only filtering. | no |
+| `namecheck.nu` | 1 | Scanning `.nu` files and `.md` fences for `aux-` names the catalogue lacks. | no |
+| `nucheck.nu` | 1 | Syntax diagnostics from `nu --ide-check`, as records. | no |
 | `port.nu` | 2 | Port lookup and polling via `netstat.exe`. | yes |
 | `process.nu` | 6 | Process tree/find, native stop via `taskkill.exe`, WebView2 count. | yes |
 | `project.nu` | 2 | Project-root discovery and tool availability. | no |
+| `ps.nu` | 1 | Running a `.ps1` file through the System32-resolved interpreter. | yes |
+| `run.nu` | 2 | Running an argv list, capturing streams/exit/duration, timing closures. | no |
 | `shot.nu` | 2 | Screenshot diff (`magick`) and golden-image promotion. | no |
 | `search.nu` | 3 | Regex grep with line numbers, count, anchored excerpts. | no |
 | `text.nu` | 4 | Line endings, line extraction, whitespace, verified backups. | no |
@@ -51,6 +56,7 @@ These are the rules that make the commands safe to call from an agent. They exis
 - **`open-text` for encodings.** Readers use `open-text`, which decodes UTF-16 when the BOM says so, strips a UTF-8 BOM, and returns `null` for non-text. `aux-file-normalize` refuses NUL-bearing files and preserves a UTF-8 BOM (PowerShell 5.1 needs it on `.ps1`).
 - **Bounded reads.** `aux-grep`, `aux-grep-count`, `aux-file-excerpt`, `aux-text-lines` and `aux-log-parse`/`aux-log-errors` take `--max-kb` (default 2048; `0` disables) and stream rather than materialising the file. `aux-asset-lint` has its own `--max-kb` (default 4096).
 - **Desktop input is gated.** The four commands that can drive any application — `aux-window-post`, `aux-menu-click`, `aux-mouse-click`, `aux-dialog-accept` — accept `--dry-run` (resolve and return the plan, touch nothing) and require `--yes` or `AUX_ALLOW_DESKTOP_INPUT=1` for a real send. `aux-window-post` also allowlists `WM_NULL`/`WM_COMMAND`/`WM_KEYDOWN`/`WM_KEYUP`; other ids need `--any-msg`, and destructive ids need `--force`.
+- **Child processes are argv lists, and a non-zero exit is a result.** `aux-run` and `aux-ps` take a program plus arguments (no shell string, so no quoting layer) and return `{exit, ok, stdout, stderr, duration_ms, timed_out}` instead of raising on a failing child; only an unusable invocation (empty argv, missing `--cwd`, program not found, non-`.ps1` script) raises. Timeouts return `exit: -1` with `timed_out: true` rather than hanging.
 
 ## What the suite enforces — and what it cannot
 
@@ -69,7 +75,7 @@ What the suite cannot see:
 - Whether a test *asserts* behaviour or merely mentions the command — the name check is a token match, not proof of coverage.
 - Doc-comment quality. Doc comments are required by convention; presence of an `# Example` block is not enforced (0 commands currently lack one).
 - Behaviour of external tools, or Windows-only commands on a non-Windows host. `aux-deps-check` reports availability; it does not exercise the commands.
-- Race conditions, performance and encoder fidelity. The audit backlog in `docs/audit-2026-12.md` tracks the remaining gaps (`aux-run`, `aux-grep-context --stdin`, and the `aux-webview-children` rename); the first two are proposals, not commands that exist yet.
+- Race conditions, performance and encoder fidelity. The audit backlog in `docs/audit-2026-12.md` tracks the remaining gaps (`aux-grep-context --stdin` and the `aux-webview-children` rename); neither is a command that exists yet. (`aux-run` was on that list and has since shipped, in `utilities/run.nu`.)
 
 Desktop tests are opt-in via `AUX_UI_TESTS=1`; the default run never focuses, clicks or messages a real window.
 
@@ -82,6 +88,9 @@ Nushell 0.117 has no `ffi`, `dlopen` or `register`, so no `.nu` file can load a 
 | Change | Where |
 | --- | --- |
 | A new file/search/text capability | the relevant `utilities/*.nu`, then `INDEX.md` and a test |
+| Anything that spawns a process or times a closure | `utilities/run.nu` (`aux-run`, `aux-time`) |
+| A PowerShell script runner | `utilities/ps.nu` (`aux-ps`, via `ps-exe`) |
+| A static check over source or doc text | `utilities/nucheck.nu` (`aux-nu-check`, wraps `nu --ide-check`) / `utilities/namecheck.nu` (`aux-name-check`) / `utilities/doccheck.nu` (`aux-doc-samples`) |
 | A new Win32 action | `utilities/win32.nu` plus `scripts/win32.ps1` |
 | A process or port action | `utilities/process.nu` / `utilities/port.nu` (via `win-exe`) |
 | A shared helper used by two modules | `utilities/internal.nu` (do not export it from `utilities/mod.nu`) |

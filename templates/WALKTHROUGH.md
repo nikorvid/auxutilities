@@ -3,11 +3,14 @@
 The exact order matters: each step is checked by the next tool, so a mistake is
 caught before it compounds. Run every command from the repository root.
 
-Two starting points:
+Three starting points:
 
 - **Pure Nushell command** — copy `templates/module.nu`.
 - **PowerShell-backed command** — copy `templates/module-powershell.nu` and add
   a `scripts/<group>.ps1` that prints ASCII JSON.
+- **Validation command** — copy `templates/check-command.nu`. It returns
+  findings as data instead of raising, skips unreadable input as counted rows,
+  and adds `--fail` for the gate.
 
 The rest of the steps are identical.
 
@@ -18,6 +21,9 @@ The rest of the steps are identical.
 ```nu
 # pure Nushell
 cp templates/module.nu utilities/<group>.nu
+
+# validation command (findings as data + --fail gate)
+cp templates/check-command.nu utilities/<group>.nu
 
 # PowerShell-backed
 cp templates/module-powershell.nu utilities/<group>.nu
@@ -30,12 +36,15 @@ comment with `# # Example`, and keep private helpers unprefixed.
 **Check** — the file parses:
 
 ```nu
-nu --ide-check 100 utilities/<group>.nu
+nu -c "use ./mod.nu *; aux-nu-check [utilities/<group>.nu]"
 ```
 
-Expect only `{"type":"hint",...}` lines. Any `"severity":"Error"` means the
-module has a syntax error or an import that does not resolve; fix it before
-registering anything.
+Expect an empty list (`empty list`). `aux-nu-check` wraps `nu --ide-check`,
+drops its `hint` lines, and returns one `{file, severity, message, start, end}`
+record per diagnostic; a `severity: Error` record means the module has a syntax
+error or an import that does not resolve. This checks the file by path, so it
+works before the module is registered — passing here proves the file parses,
+not that it is loaded.
 
 ## 2. Register it in `utilities/mod.nu`
 
@@ -44,6 +53,12 @@ Add one line, keeping the file alphabetical:
 ```nu
 export use <group>.nu *
 ```
+
+> **Do not skip this step.** A module file on disk is not a command. Until the
+> `export use` line is in `utilities/mod.nu`, `scope commands` cannot see the
+> new command, `use ./mod.nu *` users do not get it, and
+> `tests/invariants_test.nu` reports the module as unregistered. The step 1
+> check still passes, because parsing a file is not loading it.
 
 **Check** — the command is exported and carries the `aux-` prefix:
 
@@ -73,7 +88,19 @@ nu -c "use ./mod.nu *; aux-catalog | where command == 'aux-<verb>-<noun>' | sele
 The `signature` must be the command's own `[...]` parameter list, not `def`
 and not the name. Add one row per exported command: a module with two commands
 needs two rows, and the single-command check above proves only one of them.
-`aux-catalog-check` in step 7 proves all of them.
+
+**Check** — compare the whole row set against the live commands immediately:
+
+```nu
+nu -c "use ./mod.nu *; aux-catalog-check"
+```
+
+Expect an empty list (`empty list`). This is the cheap check that catches a
+missing row, an extra row, an incomplete row, a duplicate export, or a
+signature that does not match the loaded command — including a module you
+forgot to register, whose live command is absent while its INDEX row exists.
+Do not continue until it is empty; a later step running it again is not a
+substitute for fixing the row now.
 
 If this is a new command family, also add an `AGENTS.md` section from
 `templates/doc-section.md`. Nothing checks it, but `AGENTS.md` is the prose an
@@ -107,6 +134,15 @@ comment does not count, because `tests/invariants_test.nu` strips comment lines
 before scanning. Each exported command needs at least one reference, and
 `aux-grep` does not cover `aux-grep-count`: the scan splits on non-command
 characters.
+
+**Check** — the module and its test both parse:
+
+```nu
+nu -c "use ./mod.nu *; aux-nu-check [utilities/<group>.nu tests/<group>_test.nu]"
+```
+
+An empty list is clean. A test typo that nu would only report when the file
+runs shows up here first, as a record naming the file and the message.
 
 **Check** — run just this file while iterating:
 
@@ -158,7 +194,11 @@ Read the two numbers as a delta from a run before you started:
   exports. If it did not change, the module exported nothing (a `def` without
   `export` stays private).
 
-## 7. Run the catalogue check
+## 7. Run the catalogue check (final)
+
+You already ran this after the INDEX row in step 3; run it again after any
+later edit, because it is the only check that compares every row and every
+loaded command in both directions.
 
 ```nu
 nu -c "use ./mod.nu *; aux-catalog-check"
@@ -188,10 +228,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/check.ps1
 
 | Step | Command | Proof it worked |
 | --- | --- | --- |
-| 1. Module | `nu --ide-check 100 utilities/<group>.nu` | no `Error` diagnostics |
+| 1. Module | `nu -c "use ./mod.nu *; aux-nu-check [utilities/<group>.nu]"` | empty list |
 | 2. Register | `nu -c "use ./mod.nu *; scope commands \| where name == 'aux-x' \| select name description"` | one row |
-| 3. INDEX | `aux-catalog \| where command == 'aux-x'` | row with full signature |
-| 4. Test | `nu tests/<group>_test.nu` | exit 0 (silent) |
+| 3. INDEX | `aux-catalog \| where command == 'aux-x'` then `aux-catalog-check` | row with full signature; empty list |
+| 4. Test | `aux-nu-check [utilities/<group>.nu tests/<group>_test.nu]`, then `nu tests/<group>_test.nu` | empty list; exit 0 (silent) |
 | 5. Suite | `nu tests/run-tests.nu` | `0 failed` |
 | 6. Invariants | `nu tests/invariants_test.nu` | `invariants ok: ...` |
 | 7. Catalogue | `aux-catalog-check` | empty result |

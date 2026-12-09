@@ -5,7 +5,7 @@ description: Reusable Nushell utilities for software-development tasks. Use inst
 
 # auxutilities
 
-Shared Nushell utilities for agent-driven software development: 43 `aux-`-prefixed commands.
+Shared Nushell utilities for agent-driven software development: 49 `aux-`-prefixed commands.
 
 ## Start here
 
@@ -55,6 +55,12 @@ Fallback: write a script file and run `nu <path>`; use forward slashes in glob-s
 | `Get-Content` / manual line splitting | `aux-text-lines <path>` |
 | fixing CRLF / lone CR | `aux-file-normalize <path> lf` (atomic, `--dry-run`) |
 | a temp `.bak` before rewriting a file | `aux-file-backup <path>` (verified, `--force` to replace) |
+| `{"exit=$LASTEXITCODE"}` / redirecting to temp files | `aux-run ['prog' 'arg']` → `{exit, ok, stdout, stderr, duration_ms}`; non-zero is a result, not a raise (`--envs`, not `--env`) |
+| `[Diagnostics.Stopwatch]::StartNew()` around a block | `aux-time { ... }` → `{ms, result}` |
+| `powershell -NoProfile -ExecutionPolicy Bypass -File x.ps1` | `aux-ps x.ps1` (System32-resolved; `--` before a dash-prefixed script arg) |
+| `nu --ide-check <n>` / hand-parsing its JSON diagnostics | `aux-nu-check [files]` → `{file, severity, message, start, end}`; `--fail` for CI (the integer is `max_errors`, not an offset) |
+| a hand-rolled "do these `aux-` names still exist" grep | `aux-name-check [files] --fail` → `{checked, files, unknown}` |
+| trusting a doc's `nu` sample because it looks right | `aux-doc-samples [README.md docs/*.md] --fail` → `{files, checked, skipped, results}`; each block runs in a fresh nu |
 | `Get-CimInstance Win32_Process -Filter ...` | `aux-process-find <name> --cmdline <re>` |
 | `Stop-Process -Name` | `aux-process-stop-name <name> --tree` (`--dry-run` to inspect) |
 | walking the process tree | `aux-process-tree <pid>` / `aux-process-children <pid>` |
@@ -85,7 +91,7 @@ The four commands that can drive any application — `aux-window-post`, `aux-men
 
 ## Finding and validating commands
 
-`aux-catalog` parses `INDEX.md` into records. `aux-find-command <word>` resolves intent first (`kill`, `server`, `callers`, `image`, `where-used`, `secret`, `dialog`, `log`), then exact names, then whole-word keywords. `aux-catalog-check` compares the catalog with the loaded commands — bijection, complete rows, no duplicate exports, full signatures — and raises on drift.
+`aux-catalog` parses `INDEX.md` into records. `aux-find-command <word>` resolves intent first (`kill`, `server`, `callers`, `image`, `where-used`, `secret`, `dialog`, `log`), then exact names, then whole-word keywords. `aux-catalog-check` compares the catalog with the loaded commands — bijection, complete rows, no duplicate exports, full signatures — and raises on drift. `aux-name-check` is the other half: it scans `.nu` files and the ```nu fences of `.md` files for `aux-` names that the catalogue does not contain, which is how a doc or example gets caught referencing a renamed command.
 
 ## Native core
 

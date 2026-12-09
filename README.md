@@ -2,7 +2,7 @@
 
 Small, reusable Nushell utilities shared by agents doing software-development work.
 
-A pack of 43 `aux-`-prefixed Nushell commands for the work agents repeat: file search with line numbers, exact file excerpts for edit anchors, process and port lookup, Win32 window control, git helpers, log and build-output parsing, screenshot diffing, catalogue validation (`aux-catalog-check`) and dependency/version introspection (`aux-deps-check`, `aux-semver-compare`). Every command is tested, and the suite checks that the catalogue, the code and the tests agree.
+A pack of 49 `aux-`-prefixed Nushell commands for the work agents repeat: file search with line numbers, exact file excerpts for edit anchors, process and port lookup, Win32 window control, git helpers, log and build-output parsing, screenshot diffing, running a child process (`aux-run`, `aux-ps`) and timing a closure (`aux-time`), syntax, stale-name and doc-sample checks (`aux-nu-check`, `aux-name-check`, `aux-doc-samples`), catalogue validation (`aux-catalog-check`) and dependency/version introspection (`aux-deps-check`, `aux-semver-compare`). Every command is tested — 21 test files — and the suite checks that the catalogue, the code and the tests agree.
 
 ## Layout
 
