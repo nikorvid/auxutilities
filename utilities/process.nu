@@ -57,9 +57,14 @@ def ancestor-pids [] {
 }
 
 # True for OS-critical processes that must not be force-stopped.
+#
+# Containment, not equality: `aux-process-stop-name` takes a regex, so the
+# pattern `svchost` also matches `SMSvcHost.exe`, which is critical but is not
+# spelled like any entry. Equality let that substring match past the blocklist,
+# and a test only caught it on a runner that actually hosts SMSvcHost.
 def is-protected [name: any] {
   let normalised = (($name | default '') | str lowercase | str replace --regex '\.exe$' '')
-  $normalised in $protected_names
+  ($protected_names | any { |critical| ($normalised | str contains $critical) })
 }
 
 # Reject a name pattern that would match everything.

@@ -96,7 +96,7 @@ try {
     # --- a real script in this repository ---
     let fixtures = ((repo-root) | path join 'scripts' 'make-fixtures.ps1')
     let verify = (aux-ps $fixtures -- -Verify)
-    assert-equal $verify.ok true "repo fixture check is ok"
+    assert-true $verify.ok $"repo fixture check is ok: exit code ($verify.exit), stdout: ($verify.stdout | str trim), stderr: ($verify.stderr | str trim)"
     assert-equal $verify.exit 0 "repo fixture check exits 0"
     assert-true (($verify.stdout | str contains 'same')) "repo fixture check reports fixtures"
 } catch { |e|

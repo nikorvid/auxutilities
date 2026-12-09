@@ -89,6 +89,19 @@ export def parse-socket-table [stdout: string, source: string = 'netstat'] {
   $rows
 }
 
+# The pixel count from `magick compare -metric AE` stderr, or null.
+#
+# ImageMagick 7 prints two numbers — `0 (0)` — where the second is the
+# normalised error; ImageMagick 6 prints only the count. The count is the first
+# token either way, and anything that is not an integer means the comparison
+# produced no metric (an unreadable image, an unsupported format). Shared so the
+# parser can be tested without ImageMagick installed.
+export def parse-magick-ae [stderr: string] {
+  let tokens = (($stderr | str trim) | split row -r '\s+')
+  if ($tokens | is-empty) { return null }
+  try { $tokens.0 | into int } catch { null }
+}
+
 # Escape wax glob metacharacters in a literal path, so a directory named
 # `[x]` or `Program Files (x86)` is searched instead of being read as a
 # character class or a group.

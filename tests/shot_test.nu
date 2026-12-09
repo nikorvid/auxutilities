@@ -2,6 +2,7 @@
 
 use _assert.nu *
 use ../utilities/shot.nu *
+use ../utilities/internal.nu [parse-magick-ae]
 
 let fixtures = ($env.FILE_PWD | path join 'fixtures')
 let dir = ($env.TEMP | path join 'auxutilities-shot-test')
@@ -81,6 +82,16 @@ let fake = ($dir | path join 'fake.png')
 assert-raises { aux-shot-accept $baseline $fake } --match 'not a PNG'
 
 # --- diff ---
+#
+# The metric parser is tested directly, because ImageMagick is absent on this
+# machine and present on CI: the branch that broke there must not be reachable
+# only there.
+assert-equal (parse-magick-ae '0 (0)') 0 "IM7 identical: first token is the count"
+assert-equal (parse-magick-ae '12 (0.0833)') 12 "IM7 differing: parentheses are the normalised error"
+assert-equal (parse-magick-ae '0') 0 "IM6 prints only the count"
+assert-equal (parse-magick-ae "  34\n") 34 "surrounding whitespace is ignored"
+assert-equal (parse-magick-ae '') null "no output yields no count"
+assert-equal (parse-magick-ae 'unable to read image') null "a diagnostic is not a count"
 
 let has_magick = (not ((which magick | where { |r| not ($r.path | is-empty) }) | is-empty))
 

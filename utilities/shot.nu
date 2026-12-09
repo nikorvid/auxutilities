@@ -1,6 +1,6 @@
 # Visual regression helpers. The diff needs ImageMagick's `magick`.
 
-use internal.nu [copy-verified]
+use internal.nu [copy-verified parse-magick-ae]
 
 const png_magic = 0x[89504E470D0A1A0A]
 
@@ -57,11 +57,12 @@ export def aux-shot-diff [
     }
   }
 
-  # `magick compare` writes the count to stderr. If it is not a number the
+  # `magick compare` writes the count to stderr. If nothing parses, the
   # comparison failed; reporting `changed: false` here would hide a regression.
-  let pixels = (try { $result.stderr | str trim | into int } catch { null })
+  let report = ($result.stderr | str trim)
+  let pixels = (parse-magick-ae $report)
   if $pixels == null {
-    error make { msg: $"magick compare produced no pixel count for ($baseline) vs ($candidate): ($result.stderr | str trim)" }
+    error make { msg: $"magick compare produced no pixel count for ($baseline) vs ($candidate): ($report)" }
   }
 
   {

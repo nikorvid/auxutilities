@@ -65,6 +65,7 @@ assert-true (not ($nu.pid in ($selfplan | get would_stop | get pid))) "this proc
 
 let protplan = (aux-process-stop-name svchost --dry-run)
 assert-equal ($protplan | get would_stop) [] "OS-critical names are never targets"
+assert-equal ($protplan | get matched) (($protplan | get blocked) | length) "every svchost-family match is blocked, not only the exact name"
 
 assert-raises { aux-process-stop-tree 4 } --match 'refusing'
 assert-raises { aux-process-stop-tree $nu.pid } --match 'ancestor|this process'
