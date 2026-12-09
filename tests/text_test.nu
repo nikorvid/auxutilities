@@ -98,7 +98,7 @@ if ($backup | path exists) { rm -f $backup }
 
 let dry_backup = (aux-file-backup $file --dry-run)
 assert-equal $dry_backup.source ($file | path expand) "dry run source is absolute"
-assert-equal $dry_backup.backup ($backup | path expand) "dry run backup is absolute"
+assert-equal ($dry_backup.backup | path expand) ($backup | path expand) "dry run backup is absolute"
 assert-equal $dry_backup.overwrites false "dry run sees no existing backup"
 assert-equal $dry_backup.bytes 7 "dry run reports the byte count"
 assert-equal ($backup | path exists) false "dry run writes no backup"

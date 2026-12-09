@@ -1,0 +1,6 @@
+# Fixtures are compared byte for byte by scripts/make-fixtures.ps1 -Verify, so
+# Git must not rewrite their line endings on checkout. Without this, a runner
+# with core.autocrlf=true turns notpng.png (18 bytes, LF) into 19 bytes and
+# Bad Name.PSD (13) into 14, and the fixture check fails for a reason that has
+# nothing to do with the fixtures.
+tests/fixtures/* -text
