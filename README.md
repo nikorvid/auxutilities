@@ -15,7 +15,7 @@ A pack of 49 `aux-`-prefixed Nushell commands for the work agents repeat: file s
 | `utilities/_template.nu` | Copy this when adding a new utility. |
 | `AGENTS.md` | Agent notes: machine conventions and worked examples per command family. |
 | `INDEX.md` | Agent-facing command catalog. Skills should point here. |
-| `scripts/` | PowerShell backends (`win32`, `process`) plus repo tooling: `make-fixtures.ps1` and `check.ps1` (suite + clean tree); see `scripts/README.md`. |
+| `scripts/` | PowerShell backends (`win32`, `process`) plus repo tooling: `make-fixtures.ps1` and `check.ps1` (the pre-push gate: tests, examples, catalogue, syntax, names, samples, fixtures, clean tree); see `scripts/README.md`. |
 | `DEPENDENCIES.md` | External tool dependencies, install steps, and Windows caveats. |
 | `SKILL.md` | Skill definition that makes this repo directly consumable by an agent. |
 | [docs/](docs/README.md) | Docs index — architecture, the 2026-12 audit with its backlog, and the agent-session diagram. |
@@ -52,7 +52,7 @@ Because commands are glob-imported into the global scope, every public command i
 nu C:\workspace2\auxutilities\tests\run-tests.nu
 ```
 
-Before a push, `scripts/check.ps1` runs the same suite and also requires a clean working tree.
+Before a push, `scripts/check.ps1` runs the whole gate: the suite, `examples/run-all.nu`, `aux-catalog-check`, `aux-nu-check`, `aux-name-check`, `aux-doc-samples`, a fixture verify and a clean-tree check.
 
 ## Add a utility
 

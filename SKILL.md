@@ -21,7 +21,7 @@ Read `docs/architecture.md` for the module map and design rules, `AGENTS.md` for
 | `snippets/` | Task → command recipes ([`snippets/README.md`](snippets/README.md)). |
 | `examples/` | Runnable scripts per family; [`run-all.nu`](examples/run-all.nu) runs them all. |
 | `templates/` | Starters for a module/test/INDEX row; [`WALKTHROUGH.md`](templates/WALKTHROUGH.md) is the end-to-end guide. |
-| `scripts/` | PowerShell backends; [`check.ps1`](scripts/check.ps1) runs the suite and requires a clean tree. |
+| `scripts/` | PowerShell backends; [`check.ps1`](scripts/check.ps1) is the pre-push gate (tests, examples, catalogue, syntax, names, samples, fixtures, clean tree). |
 | `tests/` | [`run-tests.nu`](tests/run-tests.nu) is the whole suite. |
 
 ## Load
@@ -93,6 +93,26 @@ The four commands that can drive any application — `aux-window-post`, `aux-men
 
 `aux-catalog` parses `INDEX.md` into records. `aux-find-command <word>` resolves intent first (`kill`, `server`, `callers`, `image`, `where-used`, `secret`, `dialog`, `log`), then exact names, then whole-word keywords. `aux-catalog-check` compares the catalog with the loaded commands — bijection, complete rows, no duplicate exports, full signatures — and raises on drift. `aux-name-check` is the other half: it scans `.nu` files and the ```nu fences of `.md` files for `aux-` names that the catalogue does not contain, which is how a doc or example gets caught referencing a renamed command.
 
+## Before a push
+
+Four checks, in this order — syntax, stale names, catalogue drift, doc samples:
+
+```nu
+# skip-check: run by hand, not as a doc sample
+use 'C:\workspace2\auxutilities\mod.nu' *
+
+aux-nu-check (glob utilities/*.nu) --fail              # syntax: no Error diagnostics
+aux-name-check ((glob snippets/*.nu) ++ (glob examples/*.nu) ++ (glob docs/*.md) ++ ['SKILL.md' 'AGENTS.md' 'README.md']) --fail
+aux-catalog-check                                      # INDEX <-> loaded commands, no drift
+aux-doc-samples ((glob docs/*.md) ++ ['SKILL.md' 'README.md' 'AGENTS.md']) --fail
+
+print 'pre-push checks passed'
+```
+
+`scripts/check.ps1` runs all four as its `syntax`, `names`, `catalogue` and `samples` sections, plus the test suite, `examples/run-all.nu`, `make-fixtures.ps1 -Verify` and a clean-working-tree check.
+
+**The `aux-` prefix is reserved for real commands.** `aux-name-check` matches `\baux-[a-z0-9-]+\b` in `.nu` files and in the fenced `nu` blocks of `.md` files, so a temp directory or demo variable named `aux-…` is reported as an unknown command. Use `demo-search` / `tmp-output`, not `aux-example-search` / `aux-tmp-output`.
+
 ## Native core
 
 Everything here is Nushell plus two PowerShell backends — there is no DLL, no `build.nu` and no FFI boundary. An earlier BetterC D core was removed: Nushell has no `ffi`/`dlopen`, so no `.nu` file could call it and nothing did.
@@ -105,4 +125,4 @@ No command calls Coreutils; `DEPENDENCIES.md` and `aux-deps-check` say so, and t
 
 - One module per utility group in `utilities/`; every public command is `aux-` prefixed, has a `#` doc comment, returns records, and is referenced by a test. `tests/invariants_test.nu` enforces the prefix, INDEX row, module registration and test reference; `aux-catalog-check` enforces the catalogue contract.
 - When adding a utility, follow `utilities/_template.nu`, register it in `utilities/mod.nu`, add a test, and add a row to `INDEX.md`. 0 commands still lack an `# Example` block.
-- Run `nu C:\workspace2\auxutilities\tests\run-tests.nu` after changes. Desktop tests are opt-in via `AUX_UI_TESTS=1`.
+- Run `nu C:\workspace2\auxutilities\tests\run-tests.nu` after changes, and `scripts/check.ps1` before a push (it adds the catalogue, syntax, names and samples gates). Desktop tests are opt-in via `AUX_UI_TESTS=1`.

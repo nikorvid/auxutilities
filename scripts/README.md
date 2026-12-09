@@ -56,34 +56,37 @@ depend on the encoder.
 
 ## check.ps1
 
-The pre-push gate. From the repository root it runs, in order:
+The pre-push gate. From the repository root it runs eight sections in order:
 
-1. `nu tests\run-tests.nu` (exit 0);
-2. `nu examples\run-all.nu` (exit 0);
-3. `aux-catalog-check` — catalogue drift must produce zero findings;
-4. `aux-nu-check` over `utilities\*.nu` and `tests\*.nu` — no `Error`
-   diagnostics (the count is reported);
-5. `aux-name-check` over `snippets\*.nu`, `examples\*.nu`, `docs\*.md`,
-   `SKILL.md`, `AGENTS.md`, `README.md` — no unknown `aux-` names (the
-   `checked` count and the unknown list are reported);
-6. `aux-doc-samples` over `SKILL.md`, `README.md`, `AGENTS.md`, `docs\*.md` —
-   no `fail` status. This section reports `SKIP (aux-doc-samples not yet built)`
-   while the command does not exist, so it can be wired in later;
-7. `scripts\make-fixtures.ps1 -Verify` — every fixture must match;
-8. `git status --porcelain` — lists uncommitted paths and fails if any exist.
+| # | Section | What it actually runs | Passes when |
+| --- | --- | --- | --- |
+| 1 | `tests` | `nu tests\run-tests.nu` | exit 0; detail is the suite's summary line |
+| 2 | `examples` | `nu examples\run-all.nu` | exit 0; detail is the `N examples + coverage` line |
+| 3 | `catalogue` | `aux-catalog-check` (`INDEX.md` vs loaded commands) | 0 findings |
+| 4 | `syntax` | `aux-nu-check` over `utilities\*.nu` and `tests\*.nu` | no `Error` diagnostics; detail is `N errors in M file(s)` |
+| 5 | `names` | `aux-name-check` over `snippets\*.nu`, `examples\*.nu`, `docs\*.md`, `SKILL.md`, `AGENTS.md`, `README.md` | no unknown `aux-` names; detail is `checked N, unknown K` |
+| 6 | `samples` | `aux-doc-samples` over `docs\*.md`, `SKILL.md`, `README.md`, `AGENTS.md` | no `fail` status; detail is `N sample(s), K failed, S skipped`. Reports `SKIP (aux-doc-samples not yet built)` if the command is absent |
+| 7 | `fixtures` | `scripts\make-fixtures.ps1 -Verify` against `tests\fixtures` | every fixture matches; detail is `7/7 fixtures match` |
+| 8 | `working tree` | `git status --porcelain` | no uncommitted paths; detail is `clean` or `N uncommitted path(s)` |
 
-It stops at the first hard failure; the remaining sections are reported as
-`SKIP` (blocked by the failed one) instead of running. Output is captured, so
-passing sections print one line and only a failing section's tail is shown.
-A compact `section | result | detail | time` table is printed before exiting.
-The exit code is 0 only when every section passed.
+Every section reports what it ran, and a failing section prints `first: ...`
+with its first real diagnostic (a `FAIL` line, finding, unknown name, bad
+fixture or path) inline, before the captured tail. It stops at the first hard
+failure; the remaining sections are reported as `SKIP` (blocked by the failed
+one) instead of running. Output is captured, so passing sections print one
+line and only a failing section's tail is shown. A compact
+`section | result | detail | time` table is printed before exiting. The exit
+code is 0 only when every section passed.
 
 ```powershell
 # full gate, immediately before `git push`
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\check.ps1
 
-# partial run while iterating (about 20 s instead of 60 s)
+# partial run while iterating (about 20 s instead of 75 s)
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\check.ps1 -SkipExamples -AllowDirty
+
+# machine-readable summary (nothing else on stdout)
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\check.ps1 -Json
 ```
 
 | Switch | Effect |
@@ -92,6 +95,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\check.ps1 -SkipExamp
 | `-SkipChecks` | Skip sections 4-6 (syntax, names, samples). |
 | `-SkipFixtures` | Skip section 7 (fixture verification). |
 | `-AllowDirty` | Report uncommitted paths but pass section 8. |
+| `-Json` | Emit only `{sections: [{name, result, detail, ms}], ok}` on stdout; progress lines and the table are suppressed. `ms` is the wall-clock duration (whole milliseconds, `-1` for a section that did not run). Exit codes are unchanged. |
+
+```powershell
+# parse the JSON (nu needs --stdin when the JSON arrives through a pipe)
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\check.ps1 -Json -SkipExamples |
+    nu --stdin -c 'from json | get sections | where result != "PASS"'
+```
 
 A section skipped by a switch is `SKIP` and does not fail the run. It is
 intentionally strict: run the full form after committing, immediately before

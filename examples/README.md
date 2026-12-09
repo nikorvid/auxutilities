@@ -37,6 +37,7 @@ dialog fixture is dismissed by stopping the fixture process, not by posting
 | `06-assets.nu` | lint an asset tree, promote and diff a golden image | `aux-asset-lint`, `aux-shot-accept`, `aux-shot-diff` |
 | `07-text.nu` | squeeze, list, back up and normalise line endings | `aux-text-squeeze`, `aux-text-lines`, `aux-file-backup`, `aux-file-normalize` |
 | `08-workflow.nu` | a realistic read-only agent loop on this repo | `aux-grep`, `aux-file-excerpt`, `aux-text-squeeze`, `aux-file-backup`, `aux-file-normalize` (dry run), `aux-git-changed` |
+| `09-tooling.nu` | run, time, and check PowerShell, Nushell and docs | `aux-run`, `aux-time`, `aux-ps`, `aux-nu-check`, `aux-name-check`, `aux-doc-samples` |
 
 `coverage.nu` diffs the command names used by these scripts against
 `aux-catalog` and exits non-zero if any documented command is missing.
@@ -53,7 +54,7 @@ nu coverage.nu
 
 The check reads executable lines only (comment lines are skipped, so a name in
 a header comment does not count) and ignores fixture directory names. Current
-state: **43/43 commands covered, no exceptions.**
+state: **49/49 commands covered, no exceptions.**
 
 If a future command truly cannot be demonstrated without a live desktop or
 ImageMagick, add it to `exceptions` in `coverage.nu` and explain why here.

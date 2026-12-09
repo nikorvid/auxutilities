@@ -79,6 +79,8 @@ What the suite cannot see:
 
 Desktop tests are opt-in via `AUX_UI_TESTS=1`; the default run never focuses, clicks or messages a real window.
 
+`scripts/check.ps1` is the pre-push gate and runs what the suite does not: `examples/run-all.nu`, `aux-catalog-check` (`catalogue`), `aux-nu-check` over `utilities/*.nu` and `tests/*.nu` (`syntax`), `aux-name-check` over docs, examples and snippets (`names`), `aux-doc-samples` over the docs (`samples`), `make-fixtures.ps1 -Verify` (`fixtures`), and an empty `git status --porcelain` (`working tree`). It stops at the first hard failure and reports the rest as SKIP.
+
 ## Why there is no compiled component
 
 Nushell 0.117 has no `ffi`, `dlopen` or `register`, so no `.nu` file can load a native library. An earlier BetterC D shared library (`auxcore.dll`, `build.nu`, P/Invoke tests) was removed because nothing could call it. The PowerShell backends are the only out-of-process code, and they are plain scripts under `scripts/`, invoked through absolute paths.

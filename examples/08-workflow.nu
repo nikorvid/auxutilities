@@ -28,7 +28,7 @@ $hits | select file line text | print
 if ($hits | is-empty) { error make { msg: 'symbol not found; the example needs updating' } }
 let hit = ($hits | get 0)
 
-let root = ($env.TEMP | path join $"aux-example-workflow-(random uuid)" | path expand)
+let root = ($env.TEMP | path join $"demo-workflow-(random uuid)" | path expand)
 mkdir ($root | path join 'work')
 let copy = ($root | path join 'search.nu')
 open --raw $hit.file | save -f $copy

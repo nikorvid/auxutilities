@@ -8,7 +8,7 @@ const here = (path self | path dirname)
 const repo = ($here | path dirname)
 use ($repo | path join 'mod.nu') *
 
-let root = ($env.TEMP | path join $"aux-example-assets-(random uuid)" | path expand)
+let root = ($env.TEMP | path join $"demo-assets-(random uuid)" | path expand)
 let good = ($root | path join 'good')
 let bad = ($root | path join 'bad')
 let golden = ($root | path join 'baselines' 'golden.png')

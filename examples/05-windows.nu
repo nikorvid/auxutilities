@@ -13,7 +13,7 @@ const here = (path self | path dirname)
 const repo = ($here | path dirname)
 use ($repo | path join 'mod.nu') *
 
-let root = ($env.TEMP | path join $"aux-example-window-(random uuid)" | path expand)
+let root = ($env.TEMP | path join $"demo-window-(random uuid)" | path expand)
 mkdir $root
 let stop_file = ($root | path join 'stop.txt')
 let shot = ($root | path join 'window.png')

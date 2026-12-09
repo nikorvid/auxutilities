@@ -8,7 +8,7 @@ const here = (path self | path dirname)
 const repo = ($here | path dirname)
 use ($repo | path join 'mod.nu') *
 
-let root = ($env.TEMP | path join $"aux-example-log-(random uuid)" | path expand)
+let root = ($env.TEMP | path join $"demo-log-(random uuid)" | path expand)
 mkdir $root
 let engine = ($root | path join 'engine.log')
 let dlog = ($root | path join 'build.log')

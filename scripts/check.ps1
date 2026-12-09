@@ -20,6 +20,9 @@
     full captured output of a failing section is shown before the summary.
     A compact `section | result | detail` table is printed at the end.
 
+    With -Json nothing else is written to stdout: a single object is emitted,
+    `{sections: [{name, result, detail, ms}], ok}`, for CI or an agent to read.
+
     Exit code is 0 only when every section passed; a section skipped by a
     switch does not count as a failure.
 
@@ -35,18 +38,26 @@
 .PARAMETER AllowDirty
     Report uncommitted paths but do not fail the working-tree section.
 
+.PARAMETER Json
+    Emit only the JSON summary on stdout; the human table and progress lines
+    are suppressed. Exit codes are unchanged.
+
 .EXAMPLE
     powershell -NoProfile -ExecutionPolicy Bypass -File scripts\check.ps1
 
 .EXAMPLE
     powershell -NoProfile -ExecutionPolicy Bypass -File scripts\check.ps1 -SkipExamples -AllowDirty
+
+.EXAMPLE
+    powershell -NoProfile -ExecutionPolicy Bypass -File scripts\check.ps1 -Json | nu -c 'from json'
 #>
 [CmdletBinding()]
 param(
     [switch]$SkipExamples,
     [switch]$SkipChecks,
     [switch]$SkipFixtures,
-    [switch]$AllowDirty
+    [switch]$AllowDirty,
+    [switch]$Json
 )
 
 $ErrorActionPreference = 'Stop'
@@ -61,19 +72,40 @@ $namesScript = "use '$repoRoot\mod.nu' *; (aux-name-check ((glob snippets/*.nu) 
 $samplesScript = "use '$repoRoot\mod.nu' *; (aux-doc-samples ((glob docs/*.md) ++ ['SKILL.md' 'README.md' 'AGENTS.md'])) | to json --raw"
 $samplesProbe = "use '$repoRoot\mod.nu' *; (scope commands | where name == 'aux-doc-samples' | length)"
 
+# Human output is suppressed under -Json so stdout carries only the JSON object.
+$script:quiet = [bool]$Json
+
+function Say([string]$text) {
+    if (-not $script:quiet) { $host.UI.WriteLine($text) }
+}
+
+function SayNoNewline([string]$text) {
+    if (-not $script:quiet) { $host.UI.Write($text) }
+}
+
 function Show-Captured([string]$text) {
     # Keep a failing section readable: the tail is where the error usually is.
     $lines = @($text -split "`r?`n" | Where-Object { $_ -ne '' })
     $max = 60
     if ($lines.Count -le $max) {
-        $lines | ForEach-Object { Write-Host "    $_" }
+        $lines | ForEach-Object { Say "    $_" }
         return
     }
     $head = 10
     $tail = $max - $head
-    $lines[0..($head - 1)] | ForEach-Object { Write-Host "    $_" }
-    Write-Host "    ... $($lines.Count - $max) line(s) omitted ..."
-    $lines[($lines.Count - $tail)..($lines.Count - 1)] | ForEach-Object { Write-Host "    $_" }
+    $lines[0..($head - 1)] | ForEach-Object { Say "    $_" }
+    Say "    ... $($lines.Count - $max) line(s) omitted ..."
+    $lines[($lines.Count - $tail)..($lines.Count - 1)] | ForEach-Object { Say "    $_" }
+}
+
+# The first line worth showing when a tool ran and failed: a FAIL verdict if
+# the tool prints one, otherwise its first non-empty line.
+function Get-FirstFailure([string]$text) {
+    $lines = @($text -split "`r?`n" | Where-Object { $_.Trim() -ne '' })
+    $hit = @($lines | Where-Object { $_ -match 'FAIL' } | Select-Object -First 1)
+    if ($hit.Count -gt 0) { return $hit[0].Trim() }
+    if ($lines.Count -gt 0) { return $lines[0].Trim() }
+    return ''
 }
 
 function Get-LastLine([string]$text) {
@@ -105,20 +137,23 @@ function Invoke-Native([string[]]$argv) {
 $results = New-Object System.Collections.ArrayList
 
 function Add-Result([string]$section, [string]$result, [string]$detail, [string]$time) {
+    $ms = -1
+    if ($time -match '^([0-9.]+)s$') { $ms = [int]([double]$Matches[1] * 1000) }
     [void]$results.Add([pscustomobject]@{
             Section = $section
             Result  = $result
             Detail  = $detail
             Time    = $time
+            Ms      = $ms
         })
 }
 
 function Start-Section([string]$label) {
-    Write-Host "-> $label" -NoNewline
+    SayNoNewline "-> $label"
 }
 
 function Stop-Section([string]$result, [string]$time) {
-    Write-Host "  $result  ($time)"
+    Say "  $result  ($time)"
 }
 
 $failed = $false
@@ -142,12 +177,17 @@ try {
         $time = '{0:0.0}s' -f $sw.Elapsed.TotalSeconds
         if ($code -eq 0) {
             Stop-Section 'PASS' $time
-            Add-Result $section 'PASS' 'exit 0' $time
+            $summary = Get-LastLine $output
+            $detail = 'run-tests.nu: exit 0'
+            if ($summary) { $detail = "run-tests.nu: $summary" }
+            Add-Result $section 'PASS' $detail $time
         }
         else {
             Stop-Section 'FAIL' $time
+            $first = Get-FirstFailure $output
+            if ($first) { Say "    first: $first" }
             Show-Captured $output
-            Add-Result $section 'FAIL' "exit $code" $time
+            Add-Result $section 'FAIL' "run-tests.nu: exit $code" $time
             $failed = $true
             $blocker = 'tests'
         }
@@ -156,7 +196,7 @@ try {
     # 2. examples -----------------------------------------------------------
     $section = 'examples'
     if ($SkipExamples) {
-        Write-Host '-> examples     (skipped by -SkipExamples)'
+        Say '-> examples     (skipped by -SkipExamples)'
         Add-Result $section 'SKIP' 'disabled by -SkipExamples' '-'
     }
     elseif ($blocker) {
@@ -173,14 +213,16 @@ try {
         $summary = Get-LastLine $output
         if ($code -eq 0) {
             Stop-Section 'PASS' $time
-            $detail = 'exit 0'
-            if ($summary) { $detail = $summary }
+            $detail = 'run-all.nu: exit 0'
+            if ($summary) { $detail = "run-all.nu: $summary" }
             Add-Result $section 'PASS' $detail $time
         }
         else {
             Stop-Section 'FAIL' $time
+            $first = Get-FirstFailure $output
+            if ($first) { Say "    first: $first" }
             Show-Captured $output
-            Add-Result $section 'FAIL' "exit $code" $time
+            Add-Result $section 'FAIL' "run-all.nu: exit $code" $time
             $failed = $true
             $blocker = 'examples'
         }
@@ -211,7 +253,7 @@ try {
         }
         if ($code -eq 0 -and -not $parseFailed -and $findings.Count -eq 0) {
             Stop-Section 'PASS' $time
-            Add-Result $section 'PASS' '0 findings' $time
+            Add-Result $section 'PASS' 'aux-catalog-check: 0 findings' $time
         }
         else {
             Stop-Section 'FAIL' $time
@@ -219,16 +261,21 @@ try {
                 $shown = @($findings | Select-Object -First 5 | ForEach-Object {
                         "$($_.check) $($_.command) $($_.detail)".Trim()
                     })
-                $shown | ForEach-Object { Write-Host "    $_" }
-                Add-Result $section 'FAIL' "$($findings.Count) finding(s)" $time
+                if ($shown.Count -gt 0) { Say "    first: $($shown[0])" }
+                $shown | ForEach-Object { Say "    $_" }
+                Add-Result $section 'FAIL' "aux-catalog-check: $($findings.Count) finding(s)" $time
             }
             elseif ($parseFailed) {
+                $first = Get-FirstFailure $output
+                if ($first) { Say "    first: $first" }
                 Show-Captured $output
-                Add-Result $section 'FAIL' 'unparseable output' $time
+                Add-Result $section 'FAIL' 'aux-catalog-check: unparseable output' $time
             }
             else {
+                $first = Get-FirstFailure $output
+                if ($first) { Say "    first: $first" }
                 Show-Captured $output
-                Add-Result $section 'FAIL' "exit $code" $time
+                Add-Result $section 'FAIL' "aux-catalog-check: exit $code" $time
             }
             $failed = $true
             $blocker = 'catalogue'
@@ -238,7 +285,7 @@ try {
     # 4. nushell syntax -----------------------------------------------------
     $section = 'syntax'
     if ($SkipChecks) {
-        Write-Host '-> syntax       (skipped by -SkipChecks)'
+        Say '-> syntax       (skipped by -SkipChecks)'
         Add-Result $section 'SKIP' 'disabled by -SkipChecks' '-'
     }
     elseif ($blocker) {
@@ -267,24 +314,29 @@ try {
             $files = $report.files
             if ($errors.Count -eq 0) {
                 Stop-Section 'PASS' $time
-                Add-Result $section 'PASS' "0 errors in $files file(s)" $time
+                Add-Result $section 'PASS' "aux-nu-check utilities/*.nu tests/*.nu: 0 errors in $files file(s)" $time
             }
             else {
                 Stop-Section 'FAIL' $time
+                $first = $errors[0]
+                $firstMsg = (($first.message -split "`r?`n")[0]).Trim()
+                Say "    first: $($first.file): $firstMsg"
                 $errors | Select-Object -First 5 | ForEach-Object {
                     $msg = (($_.message -split "`r?`n")[0]).Trim()
-                    Write-Host "    $($_.file): $msg"
+                    Say "    $($_.file): $msg"
                 }
-                Add-Result $section 'FAIL' "$($errors.Count) error(s) in $files file(s)" $time
+                Add-Result $section 'FAIL' "aux-nu-check utilities/*.nu tests/*.nu: $($errors.Count) error(s) in $files file(s)" $time
                 $failed = $true
                 $blocker = 'syntax'
             }
         }
         else {
             Stop-Section 'FAIL' $time
+            $first = Get-FirstFailure $output
+            if ($first) { Say "    first: $first" }
             Show-Captured $output
-            $detail = "exit $code"
-            if ($parseFailed) { $detail = 'unparseable output' }
+            $detail = "aux-nu-check: exit $code"
+            if ($parseFailed) { $detail = 'aux-nu-check: unparseable output' }
             Add-Result $section 'FAIL' $detail $time
             $failed = $true
             $blocker = 'syntax'
@@ -294,7 +346,7 @@ try {
     # 5. aux- command names -------------------------------------------------
     $section = 'names'
     if ($SkipChecks) {
-        Write-Host '-> names        (skipped by -SkipChecks)'
+        Say '-> names        (skipped by -SkipChecks)'
         Add-Result $section 'SKIP' 'disabled by -SkipChecks' '-'
     }
     elseif ($blocker) {
@@ -318,24 +370,28 @@ try {
             $unknown = @($report.unknown)
             if ($unknown.Count -eq 0) {
                 Stop-Section 'PASS' $time
-                Add-Result $section 'PASS' "checked $($report.checked), unknown 0" $time
+                Add-Result $section 'PASS' "aux-name-check snippets/*.nu examples/*.nu docs/*.md + SKILL/AGENTS/README: checked $($report.checked), unknown 0" $time
             }
             else {
                 Stop-Section 'FAIL' $time
+                $first = $unknown[0]
+                Say "    first: $($first.name) at $($first.file):$($first.line)"
                 $unknown | Select-Object -First 10 | ForEach-Object {
-                    Write-Host "    $($_.name) at $($_.file):$($_.line)"
+                    Say "    $($_.name) at $($_.file):$($_.line)"
                 }
-                if ($unknown.Count -gt 10) { Write-Host "    ... $($unknown.Count - 10) more ..." }
-                Add-Result $section 'FAIL' "checked $($report.checked), unknown $($unknown.Count)" $time
+                if ($unknown.Count -gt 10) { Say "    ... $($unknown.Count - 10) more ..." }
+                Add-Result $section 'FAIL' "aux-name-check: checked $($report.checked), unknown $($unknown.Count)" $time
                 $failed = $true
                 $blocker = 'names'
             }
         }
         else {
             Stop-Section 'FAIL' $time
+            $first = Get-FirstFailure $output
+            if ($first) { Say "    first: $first" }
             Show-Captured $output
-            $detail = "exit $code"
-            if ($parseFailed) { $detail = 'unparseable output' }
+            $detail = "aux-name-check: exit $code"
+            if ($parseFailed) { $detail = 'aux-name-check: unparseable output' }
             Add-Result $section 'FAIL' $detail $time
             $failed = $true
             $blocker = 'names'
@@ -345,7 +401,7 @@ try {
     # 6. documentation samples ---------------------------------------------
     $section = 'samples'
     if ($SkipChecks) {
-        Write-Host '-> samples      (skipped by -SkipChecks)'
+        Say '-> samples      (skipped by -SkipChecks)'
         Add-Result $section 'SKIP' 'disabled by -SkipChecks' '-'
     }
     elseif ($blocker) {
@@ -355,7 +411,7 @@ try {
         $probe = Invoke-Native -argv @($nu.Source, '-c', $samplesProbe)
         $hasSamples = ($probe.Code -eq 0 -and $probe.Text.Trim() -eq '1')
         if (-not $hasSamples) {
-            Write-Host '-> samples      SKIP (aux-doc-samples not yet built)'
+            Say '-> samples      SKIP (aux-doc-samples not yet built)'
             Add-Result $section 'SKIP' 'aux-doc-samples not yet built' '-'
         }
         else {
@@ -383,23 +439,29 @@ try {
                 if ($null -ne $report -and $null -ne $report.checked) { $checked = $report.checked }
                 if ($failures.Count -eq 0) {
                     Stop-Section 'PASS' $time
-                    Add-Result $section 'PASS' "$checked sample(s), 0 failed" $time
+                    $skipped = 0
+                    if ($null -ne $report -and $null -ne $report.skipped) { $skipped = $report.skipped }
+                    Add-Result $section 'PASS' "aux-doc-samples docs/*.md + SKILL/README/AGENTS: $checked sample(s), 0 failed, $skipped skipped" $time
                 }
                 else {
                     Stop-Section 'FAIL' $time
+                    $first = ($failures[0] | ConvertTo-Json -Compress -Depth 4)
+                    Say "    first: $first"
                     $failures | Select-Object -First 5 | ForEach-Object {
-                        Write-Host "    $(($_ | ConvertTo-Json -Compress -Depth 4))"
+                        Say "    $(($_ | ConvertTo-Json -Compress -Depth 4))"
                     }
-                    Add-Result $section 'FAIL' "$checked sample(s), $($failures.Count) failed" $time
+                    Add-Result $section 'FAIL' "aux-doc-samples: $checked sample(s), $($failures.Count) failed" $time
                     $failed = $true
                     $blocker = 'samples'
                 }
             }
             else {
                 Stop-Section 'FAIL' $time
+                $first = Get-FirstFailure $output
+                if ($first) { Say "    first: $first" }
                 Show-Captured $output
-                $detail = "exit $code"
-                if ($parseFailed) { $detail = 'unparseable output' }
+                $detail = "aux-doc-samples: exit $code"
+                if ($parseFailed) { $detail = 'aux-doc-samples: unparseable output' }
                 Add-Result $section 'FAIL' $detail $time
                 $failed = $true
                 $blocker = 'samples'
@@ -410,7 +472,7 @@ try {
     # 7. fixtures -----------------------------------------------------------
     $section = 'fixtures'
     if ($SkipFixtures) {
-        Write-Host '-> fixtures     (skipped by -SkipFixtures)'
+        Say '-> fixtures     (skipped by -SkipFixtures)'
         Add-Result $section 'SKIP' 'disabled by -SkipFixtures' '-'
     }
     elseif ($blocker) {
@@ -432,20 +494,27 @@ try {
         $total = @($lines | Where-Object { $_ -match '^(same|DIFFERENT|missing)\s' }).Count
         if ($code -eq 0) {
             Stop-Section 'PASS' $time
-            Add-Result $section 'PASS' "$same/$total fixtures match" $time
+            Add-Result $section 'PASS' "make-fixtures.ps1 -Verify tests/fixtures: $same/$total fixtures match" $time
         }
         else {
             Stop-Section 'FAIL' $time
             $bad = @($lines | Where-Object { $_ -match '^(DIFFERENT|missing)\s' })
-            if ($bad.Count -gt 0) { $bad | ForEach-Object { Write-Host "    $_" } }
-            else { Show-Captured $output }
-            Add-Result $section 'FAIL' "$($bad.Count) fixture(s) differ" $time
+            if ($bad.Count -gt 0) {
+                Say "    first: $($bad[0])"
+                $bad | ForEach-Object { Say "    $_" }
+            }
+            else {
+                $first = Get-FirstFailure $output
+                if ($first) { Say "    first: $first" }
+                Show-Captured $output
+            }
+            Add-Result $section 'FAIL' "make-fixtures.ps1 -Verify: $($bad.Count) fixture(s) differ" $time
             $failed = $true
             $blocker = 'fixtures'
         }
     }
 
-    # 5. working tree -------------------------------------------------------
+    # 8. working tree -------------------------------------------------------
     $section = 'working tree'
     if ($blocker) {
         Add-Result $section 'SKIP' "blocked by $blocker" '-'
@@ -456,22 +525,24 @@ try {
         $code = $LASTEXITCODE
         if ($code -ne 0) {
             Stop-Section 'FAIL' '-'
-            Add-Result $section 'FAIL' "git status exit $code" '-'
+            Add-Result $section 'FAIL' "git status --porcelain: exit $code" '-'
             $failed = $true
         }
         elseif ($gitPaths.Count -eq 0) {
             Stop-Section 'PASS' '-'
-            Add-Result $section 'PASS' 'clean' '-'
+            Add-Result $section 'PASS' 'git status --porcelain: clean' '-'
         }
         else {
-            $gitPaths | ForEach-Object { Write-Host "    $_" }
             if ($AllowDirty) {
+                $gitPaths | ForEach-Object { Say "    $_" }
                 Stop-Section 'PASS' '-'
-                Add-Result $section 'PASS' "$($gitPaths.Count) uncommitted path(s), allowed" '-'
+                Add-Result $section 'PASS' "git status --porcelain: $($gitPaths.Count) uncommitted path(s), allowed" '-'
             }
             else {
+                Say "    first: $($gitPaths[0].Trim())"
+                $gitPaths | ForEach-Object { Say "    $_" }
                 Stop-Section 'FAIL' '-'
-                Add-Result $section 'FAIL' "$($gitPaths.Count) uncommitted path(s)" '-'
+                Add-Result $section 'FAIL' "git status --porcelain: $($gitPaths.Count) uncommitted path(s)" '-'
                 $failed = $true
             }
         }
@@ -481,12 +552,29 @@ finally {
     Pop-Location
 }
 
-Write-Host ''
-$results | Format-Table -AutoSize Section, Result, Detail, Time | Out-Host
-
-if ($failed) {
-    Write-Host 'pre-push check FAILED'
-    exit 1
+if ($Json) {
+    $sections = @($results | ForEach-Object {
+            [pscustomobject]@{
+                name   = $_.Section
+                result = $_.Result
+                detail = $_.Detail
+                ms     = $_.Ms
+            }
+        })
+    Write-Output ([pscustomobject]@{ sections = $sections; ok = (-not $failed) } | ConvertTo-Json -Depth 5)
 }
-Write-Host 'pre-push check passed'
+else {
+    Say ''
+    $results | Select-Object `
+        @{ n = 'Section'; e = { $_.Section } },
+        @{ n = 'Result'; e = { $_.Result } },
+        @{ n = 'Detail'; e = { $_.Detail } },
+        @{ n = 'Time'; e = { if ($_.Ms -lt 0) { '-' } else { '{0:0.0}s' -f ($_.Ms / 1000) } } } |
+        Format-Table -AutoSize | Out-Host
+
+    if ($failed) { Say 'pre-push check FAILED' }
+    else { Say 'pre-push check passed' }
+}
+
+if ($failed) { exit 1 }
 exit 0

@@ -89,6 +89,12 @@ The `signature` must be the command's own `[...]` parameter list, not `def`
 and not the name. Add one row per exported command: a module with two commands
 needs two rows, and the single-command check above proves only one of them.
 
+> **INDEX has no return-type column.** The cell is the parameter list only;
+> `aux-catalog-check` compares names and parameters, not what a command
+> returns. For a check command, the row contract (`{file, line, kind, message}`
+> and the possible `kind` values) belongs in the doc comment and in its test.
+> Do not write `list<record>` in the signature cell — it is not a parameter.
+
 **Check** — compare the whole row set against the live commands immediately:
 
 ```nu
@@ -134,6 +140,14 @@ comment does not count, because `tests/invariants_test.nu` strips comment lines
 before scanning. Each exported command needs at least one reference, and
 `aux-grep` does not cover `aux-grep-count`: the scan splits on non-command
 characters.
+
+> **Validation command?** `templates/test.nu` carries a commented checker
+> section. Uncomment it and replace `REPLACE_CHECK`: assert the finding rows as
+> data, assert a missing or unreadable input is a `kind == 'skipped'` row,
+> assert `--fail` raises one line on the same input that produced a finding,
+> and assert `--fail` does **not** raise when the only rows are skips. A
+> clean-case-only test passes a checker that never reports anything; a
+> findings-only test passes one that turns a skip into a false failure.
 
 **Check** — the module and its test both parse:
 

@@ -9,7 +9,7 @@ const here = (path self | path dirname)
 const repo = ($here | path dirname)
 use ($repo | path join 'mod.nu') *
 
-let root = ($env.TEMP | path join $"aux-example-git-(random uuid)" | path expand)
+let root = ($env.TEMP | path join $"demo-git-(random uuid)" | path expand)
 let repo = ($root | path join 'repo')
 mkdir $repo
 

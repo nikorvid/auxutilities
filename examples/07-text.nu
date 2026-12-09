@@ -8,7 +8,7 @@ const here = (path self | path dirname)
 const repo = ($here | path dirname)
 use ($repo | path join 'mod.nu') *
 
-let root = ($env.TEMP | path join $"aux-example-text-(random uuid)" | path expand)
+let root = ($env.TEMP | path join $"demo-text-(random uuid)" | path expand)
 mkdir $root
 
 let padded = "  alpha  \n\n\tbeta\t\n\n"

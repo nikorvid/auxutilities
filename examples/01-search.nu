@@ -8,7 +8,7 @@ const here = (path self | path dirname)
 const repo = ($here | path dirname)
 use ($repo | path join 'mod.nu') *
 
-let root = ($env.TEMP | path join $"aux-example-search-(random uuid)" | path expand)
+let root = ($env.TEMP | path join $"demo-search-(random uuid)" | path expand)
 mkdir ($root | path join 'src')
 mkdir ($root | path join 'docs')
 

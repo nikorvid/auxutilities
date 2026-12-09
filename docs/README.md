@@ -15,7 +15,8 @@ Design and history for the library. The command surface lives elsewhere:
 The command surface has more entry points than the design docs above:
 
 - [`tests/run-tests.nu`](../tests/run-tests.nu) — the whole suite in one command;
-  `../scripts/check.ps1` runs it and also requires a clean working tree.
+  `../scripts/check.ps1` is the pre-push gate: the suite, the examples, and the
+  `catalogue`, `syntax`, `names` and `samples` checks, plus a clean tree.
 - [`examples/run-all.nu`](../examples/run-all.nu) — runs every example script;
   [`examples/README.md`](../examples/README.md) lists them by command family.
 - [`snippets/README.md`](../snippets/README.md) — task → command recipes, the

@@ -6,8 +6,8 @@ happens, and the single line that clears it. The linked recipe has the full
 workflow.
 
 Every fragment is quoted verbatim from `utilities/*.nu` (window messages from
-`scripts/win32.ps1`, which `utilities/win32.nu` raises unchanged). The one
-exception is marked.
+`scripts/win32.ps1`, which `utilities/win32.nu` raises unchanged). Nushell's own
+parser messages and the one host-tool message are marked as such.
 
 ---
 
@@ -110,6 +110,7 @@ matched case-sensitively (`D` is rejected).
 that matched more lines:
 
 ```nu
+# skip-check
 dub build o+e>| aux-log-errors --dialect auto
 ```
 
@@ -215,6 +216,129 @@ See [`app-lifecycle.nu`](app-lifecycle.nu) §2–3.
 
 ---
 
+## Running commands
+
+### `exit: -1` from `aux-run`
+
+**Why** — `-1` is this library's timeout marker, not the program's own exit code:
+`aux-run` killed the child after `--timeout` seconds and returned
+`timed_out: true` with empty `stdout` and `stderr`.
+
+**Fix** — branch on `timed_out` before reading stderr, then raise the cap:
+
+```nu
+# skip-check
+let r = (aux-run ['cargo' 'build'] --timeout 300)
+if $r.timed_out { error make { msg: $"still running after 300s: ($r.command | str join ' ')" } }
+$r.stderr
+```
+
+See [`running-things.nu`](running-things.nu) §2.
+
+### `doesn't have flag`
+
+Nushell's parser (not this library) says:
+``The `aux-ps` command doesn't have flag `-V`.``
+
+**Why** — `aux-ps` takes the script's arguments as a rest list, but the command
+line is parsed first: `-Verify` is read as a flag of `aux-ps`, abbreviated to
+`-V`, and never reaches the script.
+
+**Fix** — put `--` before any dash-prefixed script argument:
+
+```nu
+aux-ps <script.ps1> -- -Verify
+```
+
+See [`running-things.nu`](running-things.nu) §5.
+
+---
+
+## Checking docs and samples
+
+### `unknown names:`
+
+`aux-name-check --fail` raises
+`aux-name-check: <n> unknown names: <name> at <file>:<line>; ...`.
+
+**Why** — every whole token matching `\baux-[a-z0-9-]+\b` is expected to be a
+catalogue command. Eight false positives this week were `aux-example-*` temp
+directories and files: a fixture path in code read as a command name.
+
+**Fix** — reserve the prefix: rename anything that is not a command (`example-*`,
+`snippet-demo.ps1`), then re-run:
+
+```nu
+use ./mod.nu *
+aux-name-check (glob 'snippets/*.nu') --fail
+```
+
+Comments are skipped by the scan, so an `aux-example-...` note in a `#` line is
+safe; only code is checked.
+
+See [`verifying-things.nu`](verifying-things.nu) §4.
+
+### `aux-nu-check` reports `[]` on a name that is not a command
+
+**Why** — `nu --ide-check` reports syntax only. A bare unknown name is a valid
+*external command* to the parser, so `aux-grep-countt` or `definitely-not-a-command`
+produces no diagnostic at all; the block parses clean and fails when run.
+
+**Fix** — run the code; a clean parse is not proof:
+
+```nu
+# skip-check
+nu --no-config-file -c 'definitely-not-a-command --flag'   # fails at runtime
+aux-doc-samples ['snippets/troubleshooting.md']            # runs the fenced nu blocks
+```
+
+Use `aux-name-check` for `aux-` names specifically, and `aux-catalog-check` for
+INDEX↔commands drift — neither proves a sample's spelling.
+
+See [`verifying-things.nu`](verifying-things.nu) §1.
+
+### `skip: placeholder` / `skip: bare ...`
+
+**Why** — `aux-doc-samples` refuses to run incomplete samples. Four rules, and
+the report names the one that hit: `# skip-check`, an angle-bracket placeholder
+such as `<path>`, a line whose trimmed content is exactly `...`, or a line
+ending in `…`.
+
+**Fix** — mark a *deliberate* skip with `# skip-check` (reported as
+`skip: # skip-check`). For an accidental skip, fix the placeholders until the
+block runs. The ellipsis rules read the raw line: `print ...` and
+`print "done…"` do NOT skip, because the line is not exactly `...` and does not
+end in `…`.
+
+See [`verifying-things.nu`](verifying-things.nu) §4.
+
+### `blocks failed; first:`
+
+`aux-doc-samples --fail` raises
+`aux-doc-samples: <n> of <m> blocks failed; first: <file> block <k>`.
+
+**Why** — each block runs as `nu --no-config-file -c <code>` **from the
+repository root**, not the Markdown file's directory, and with no user config:
+relative paths resolve from the root, aliases and custom commands from your
+profile do not exist, and no module is imported. A block that calls an `aux-`
+command without its own `use ./mod.nu *` fails with Nushell's
+``Command `aux-name-check` not found`` — the name is fine, the import is missing.
+
+**Fix** — use repository-root-relative paths (or `path self` / `$env.FILE_PWD`
+inside the sample), import the module in the block that needs it, drop profile
+aliases, and read the failing block's detail:
+
+```nu
+# skip-check
+aux-doc-samples ['<file>.md'] | get results | where status == 'fail'
+```
+
+A `timeout after 60s` detail means the sample hung, not that it was wrong.
+
+See [`verifying-things.nu`](verifying-things.nu) §6.
+
+---
+
 ## Screenshots and baselines
 
 ### `candidate is empty:`
@@ -250,6 +374,7 @@ and accept work without it, diff does not.
 **Fix** — install it, or skip the diff:
 
 ```nu
+# skip-check
 winget install ImageMagick.ImageMagick.Q16-HDRI
 aux-deps-check --only [screenshot]
 ```

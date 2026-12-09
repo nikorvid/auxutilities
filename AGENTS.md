@@ -8,7 +8,7 @@ use 'C:\workspace2\auxutilities\mod.nu' *
 
 All public commands are `aux-` prefixed so a glob import cannot shadow Nushell builtins. `INDEX.md` is the command catalog — check it before assuming a utility exists. When you know the task but not the command, start with `snippets/README.md` (task → command recipes) or `examples/` (runnable scripts); `docs/README.md` maps the documentation.
 
-Other entry points: `examples/run-all.nu` runs every example; `templates/WALKTHROUGH.md` walks through adding a command end to end; `scripts/check.ps1` runs the suite and requires a clean tree; `tests/run-tests.nu` is the suite on its own (see Verification below).
+Other entry points: `examples/run-all.nu` runs every example; `templates/WALKTHROUGH.md` walks through adding a command end to end; `scripts/check.ps1` is the pre-push gate (tests, examples, catalogue, syntax, names, samples, fixtures, clean tree); `tests/run-tests.nu` is the suite on its own (see Verification below).
 
 ## Discovering the environment
 
@@ -42,6 +42,28 @@ Other entry points: `examples/run-all.nu` runs every example; `templates/WALKTHR
 - `aux-nu-check [files: list<string>] [--limit N] [--fail]` returns one `{file, severity, message, start, end}` record per diagnostic, `[]` when every file is clean. It replaces the three steps this cost an agent every time: finding the flag, hitting `Invalid value for --ide-check / Provide a whole number`, and hand-parsing the raw JSON lines. `--limit` is passed straight to `--ide-check`, whose integer is **`max_errors`** — a cap on diagnostics per file (nu's source stops at `idx >= max_errors`), not a byte offset, so `--limit 1` reports the first error only. nu exits 0 even when diagnostics exist, so the command returns data by default; a non-zero nu exit means it could not read the file and raises naming it. `--fail` raises a one-line summary when any diagnostic is `Error`. `start`/`end` are byte offsets; `hint` lines and duplicate diagnostics are dropped.
 - `aux-name-check [files: list<string>] [--fail]` returns `{checked, files, unknown: [{file, line, name}]}` — every `aux-` name used by those files that the catalogue does not contain. Scan rule: comment lines are skipped everywhere; a `.md` file is scanned only inside fenced `nu` blocks; every other file is scanned line by line. Names match as whole tokens (`\baux-[a-z0-9-]+\b`), so `aux-grep` is not satisfied by `aux-grep-count`, and each file reports a name once at its first line. `--fail` raises listing every `name at file:line`. Run it after a rename, over `README.md`, `AGENTS.md`, `SKILL.md`, `docs/*.md`, `examples/*.nu` and `snippets/*.nu` — it is the check that catches a doc still naming a command that no longer exists.
 - `aux-doc-samples [files: list<string>] [--fail]` returns `{files, checked, skipped, results}`: each fenced `nu` block runs in a fresh `nu --no-config-file -c` from the repository root with a 60-second limit, and `results` holds one `{file, block, status, exit, detail}` per block (`status` is `pass`, `fail` or `skip`). A block is skipped when it carries `# skip-check`, a placeholder like `<path>`, a lone `...`, or a line ending in `…` — running a half-written example would report a failure that is really an incomplete sample. `--fail` raises after the scan, naming the first failing block. Run it after editing a doc: it is the difference between a sample that looks right and one that runs.
+
+### The pre-push sequence
+
+Four checks, in this order — syntax, stale names, catalogue drift, doc samples:
+
+```nu
+# skip-check: run by hand, not as a doc sample (it would re-run every sample below)
+use 'C:\workspace2\auxutilities\mod.nu' *
+
+aux-nu-check (glob utilities/*.nu) --fail              # syntax: no Error diagnostics
+aux-name-check ((glob snippets/*.nu) ++ (glob examples/*.nu) ++ (glob docs/*.md) ++ ['SKILL.md' 'AGENTS.md' 'README.md']) --fail   # no unknown aux- names
+aux-catalog-check                                      # INDEX <-> loaded commands, no drift
+aux-doc-samples ((glob docs/*.md) ++ ['SKILL.md' 'README.md' 'AGENTS.md']) --fail   # every doc sample still runs
+
+print 'pre-push checks passed'
+```
+
+`scripts/check.ps1` runs all four as its `syntax`, `names`, `catalogue` and `samples` sections, plus `tests/run-tests.nu`, `examples/run-all.nu`, `make-fixtures.ps1 -Verify` and a clean-working-tree check. One command before a push, and no step is optional.
+
+## Naming
+
+- **The `aux-` prefix is reserved for real commands.** `aux-name-check` treats every `\baux-[a-z0-9-]+\b` token in `.nu` files and in the fenced `nu` blocks of `.md` files as a command reference, so anything it cannot find in `INDEX.md` is reported as unknown. Temp directories, fixture files and demo variables are not commands: name them `demo-search`, `tmp-output.nu`, `scratch-path`, never `aux-example-search`, `aux-tmp-output.nu` or `aux-demo`. One session produced eight false positives from `aux-example-*` temp folders — the checker was right that no such command exists, and the names had to change. Use `demo-` or `tmp-` for anything that is not a catalogued `aux-` command.
 
 ## Game development
 

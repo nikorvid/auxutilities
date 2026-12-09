@@ -50,17 +50,25 @@ let failure = (try {
         # Skip this unless the group is a checker (templates/check-command.nu).
         # A checker is not proven by "it ran": assert the finding list as data,
         # then assert that --fail turns the same input into a one-line raise.
-        # Both halves matter — a checker that returns [] for broken input and
-        # one that raises without --fail each pass a single-sided test.
+        # Assert the skip path too: a missing/unreadable input must come back
+        # as a `kind == 'skipped'` row and must not fail the gate. A checker
+        # that raises for both, or silently drops the input, passes a test that
+        # only looks at the finding.
         #
         # let dirty = ($fixture | path join 'dirty.txt')
         # ['clean' 'bad  '] | str join (char nl) | save -f $dirty
+        # let absent = ($fixture | path join 'missing.txt')
         # let findings = (REPLACE_CHECK [$dirty])
         # assert-equal ($findings | where kind == 'finding' | select line message) [
         #     {line: 2, message: 'trailing whitespace'}
         # ] "the checker reports the offending line"
         # assert-equal ($findings | where kind == 'skipped') [] "the fixture was read"
         # assert-raises { REPLACE_CHECK [$dirty] --fail } --match 'finding' "the gate raises"
+        #
+        # let skipped = (REPLACE_CHECK [$absent])
+        # assert-equal ($skipped | get kind) ['skipped'] "a missing input is a skipped row"
+        # assert-equal ($skipped | get line) [null] "no line was inspected"
+        # assert-equal (REPLACE_CHECK [$absent] --fail | get kind) ['skipped'] "skips do not fail the gate"
 
         null
     } catch { |err|
