@@ -5,10 +5,10 @@ caught before it compounds. Run every command from the repository root.
 
 Three starting points:
 
-- **Pure Nushell command** — copy `templates/module.nu`.
-- **PowerShell-backed command** — copy `templates/module-powershell.nu` and add
+- **Pure Nushell command** — copy `templates/module.nu.tmpl`.
+- **PowerShell-backed command** — copy `templates/module-powershell.nu.tmpl` and add
   a `scripts/<group>.ps1` that prints ASCII JSON.
-- **Validation command** — copy `templates/check-command.nu`. It returns
+- **Validation command** — copy `templates/check-command.nu.tmpl`. It returns
   findings as data instead of raising, skips unreadable input as counted rows,
   and adds `--fail` for the gate.
 
@@ -20,13 +20,13 @@ The rest of the steps are identical.
 
 ```nu
 # pure Nushell
-cp templates/module.nu utilities/<group>.nu
+cp templates/module.nu.tmpl utilities/<group>.nu
 
 # validation command (findings as data + --fail gate)
-cp templates/check-command.nu utilities/<group>.nu
+cp templates/check-command.nu.tmpl utilities/<group>.nu
 
 # PowerShell-backed
-cp templates/module-powershell.nu utilities/<group>.nu
+cp templates/module-powershell.nu.tmpl utilities/<group>.nu
 # and create scripts/<group>.ps1 beside the existing backends
 ```
 
@@ -109,7 +109,7 @@ Do not continue until it is empty; a later step running it again is not a
 substitute for fixing the row now.
 
 If this is a new command family, also add an `AGENTS.md` section from
-`templates/doc-section.md`. Nothing checks it, but `AGENTS.md` is the prose an
+`templates/doc-section.md.tmpl`. Nothing checks it, but `AGENTS.md` is the prose an
 agent actually reads.
 
 > **Failure mode — a `|` inside the signature cell.** The table parser splits
@@ -121,8 +121,13 @@ agent actually reads.
 ## 4. Write the test
 
 ```nu
-cp templates/test.nu tests/<group>_test.nu
+cp templates/test.nu.tmpl tests/<group>_test.nu
 ```
+
+The `.tmpl` suffix is dropped at copy time. A template left in `templates/` is
+not live code: `.tmpl` files are excluded from `aux-nu-check` and
+`aux-name-check`, which is why the scaffold's deliberately missing
+`REPLACE_ME` import never has to parse in place. See `templates/README.md`.
 
 A hyphen in the module name becomes an underscore: `utilities/dev-env.nu` is
 tested by `tests/dev_env_test.nu`.
@@ -141,7 +146,7 @@ before scanning. Each exported command needs at least one reference, and
 `aux-grep` does not cover `aux-grep-count`: the scan splits on non-command
 characters.
 
-> **Validation command?** `templates/test.nu` carries a commented checker
+> **Validation command?** `templates/test.nu.tmpl` carries a commented checker
 > section. Uncomment it and replace `REPLACE_CHECK`: assert the finding rows as
 > data, assert a missing or unreadable input is a `kind == 'skipped'` row,
 > assert `--fail` raises one line on the same input that produced a finding,
@@ -173,8 +178,8 @@ is correct for a single file.
 > `tests/invariants_test.nu` treats every `utilities/*.nu` (except `mod.nu`,
 > `internal.nu`, `_template.nu`) as a **module**, so a stray template there is
 > counted as an unregistered module with no test and fails the suite. Keep
-> copyable files in `templates/` and rename (`test.nu` → `<group>_test.nu`) at
-> copy time.
+> copyable files in `templates/` and rename (`test.nu.tmpl` → `<group>_test.nu`)
+> at copy time.
 
 ## 5. Run the full suite
 
@@ -226,13 +231,14 @@ export, an incomplete row, or a signature that does not match exactly.
 
 ```nu
 git add utilities/<group>.nu tests/<group>_test.nu INDEX.md
-# plus AGENTS.md if you added a family section from templates/doc-section.md
+# plus AGENTS.md if you added a family section from templates/doc-section.md.tmpl
 git commit -m "add aux-<verb>-<noun>"
 ```
 
 Then optionally the pre-push gate:
 
 ```nu
+# skip-check: the full gate (suite + examples + checks) exceeds the 60s sample limit
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/check.ps1
 ```
 

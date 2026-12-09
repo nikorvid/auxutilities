@@ -83,6 +83,7 @@ print 'pre-push checks passed'
 - `ls` does not expand a plain string into a glob: write `ls ($pattern | into glob)`. It errors when nothing matches, so wrap it in `do -i { ... } | default []`.
 - `ls` reports `size` as `filesize`, which will not compare against an `int` — convert with `| into int`.
 - **`cp` returns quietly when the destination refuses the write** — a read-only or locked target leaves the old file untouched and the pipeline continues, so a command that trusts `cp` reports success for work it never did. Use `internal.nu`'s `copy-verified` (stage → move aside → swap → check byte count) in anything that writes, or verify the result yourself.
+- **Never round-trip a UTF-8 file through PowerShell `Get-Content` / `Set-Content` on 5.1** — it decodes UTF-8 as ANSI and writes a BOM, so every em-dash becomes `â€”` and `INDEX.md` looked corrupted right after a catalogue row was removed. Use the `edit` tool, or Nushell (`open --raw` then `save`), which preserve the bytes.
 - Run one-liners as `nu -c '...'` with SINGLE outer quotes so PowerShell does not expand `$`.
 - A `bool = false` parameter is **positional**, not a flag: `[path: string, all: bool = false]` is called as `cmd path true`, not `cmd path --all`. Declare a real switch as `--all` with no type annotation — `--all: bool` is a parse error ("Type annotations are not allowed for boolean switches").
 - Do not assert `describe | str starts-with 'list'`: a non-empty list of records describes as `table<...>` and an empty one as `list<any>`. Match `^(list|table)` or check `columns` instead.

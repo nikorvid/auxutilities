@@ -31,6 +31,13 @@ let errors = ($sample | aux-log-errors)
 assert-equal ($errors | length) 2 "two error records"
 assert-equal $errors.1.level "script error" "second error kept"
 
+# `critical` is an error-level record: a log whose only diagnostic is CRITICAL
+# must not come back empty from an errors query.
+let critical_only = (["CRITICAL: Condition is true" "INFO: ok"] | str join "\n")
+let criticals = ($critical_only | aux-log-errors)
+assert-equal ($criticals | length) 1 "critical counts as an error"
+assert-equal $criticals.0.level "critical" "critical level is preserved"
+
 let file = ($env.TEMP | path join 'auxutilities-log-test.log')
 $sample | save --raw --force $file
 assert-equal ((aux-log-parse $file) | length) 4 "parse from path"
@@ -106,4 +113,34 @@ rm -f $big_log
 assert-equal (($sample | aux-log-parse --dialect auto) | length) 4 "auto keeps engine logs intact"
 assert-equal (($dlog | aux-log-parse --dialect auto) | length) 4 "auto detects a dub log"
 
+# --- classification, empty inputs, and a dialect that matches nothing ---
+
+# Binary is refused, not reported as a log that happens to have no diagnostics.
+let binary_log = ($env.TEMP | path join 'auxutilities-log-binary.log')
+cp (($env.FILE_PWD | path join 'fixtures' 'pot.png')) $binary_log
+assert-raises { aux-log-parse $binary_log } --match 'not a text file' "a binary file raises"
+assert-raises { aux-log-errors $binary_log } --match 'not a text file' "log-errors refuses binary too"
+rm -f $binary_log
+
+# An empty log really has no records: [] is correct here, not a masked failure.
+let empty_log = ($env.TEMP | path join 'auxutilities-log-empty.log')
+'' | save --force $empty_log
+assert-equal (aux-log-parse $empty_log) [] "an empty file parses to nothing"
+assert-equal ((aux-log-errors $empty_log) | length) 0 "an empty file has no errors"
+rm -f $empty_log
+
+# A grammar that matches no line yields [] — a successful build log is empty.
+# What raises is a misspelled dialect name, above. `--dialect d` still parses
+# DUB's bare `ERROR:` lines, so it is only text matching neither grammar that
+# comes back empty.
+assert-true ((($sample | aux-log-parse --dialect d) | length) >= 1) "d also parses bare level lines"
+assert-equal ("plain text" | aux-log-parse --dialect d) [] "text matching neither grammar has no matches"
+assert-equal ("plain text" | aux-log-parse --dialect auto) [] "auto with no matches is empty"
+assert-equal ("plain text" | aux-log-errors --dialect d) [] "no DUB errors in plain text"
+
+# A directory is not a log file.
+assert-raises { aux-log-parse $env.TEMP } --match 'not a file'
+
 assert-raises { "" | aux-log-parse --dialect klingon } --match 'unknown dialect'
+
+rm -f $file

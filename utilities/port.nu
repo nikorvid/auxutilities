@@ -20,32 +20,45 @@ def socket-rows [] {
     }
   }
 
-  $result.stdout
-  | lines
-  | each { |line| $line | str trim }
-  | where { |line| not ($line | is-empty) }
-  | each { |line|
-      let f = ($line | split row -r '\s+')
-      if ($f | length) < 4 {
-        null
-      } else {
-        let proto = ($f.0 | str uppercase)
-        let pid = ($f | last)
-        # `into int` on anything but digits is a hard error, so reject the row
-        # rather than crash the whole table on an unexpected line.
-        if ($proto not-in ['TCP' 'UDP']) or ($pid !~ '^\d+$') {
+  let rows = (
+    $result.stdout
+    | lines
+    | each { |line| $line | str trim }
+    | where { |line| not ($line | is-empty) }
+    | each { |line|
+        let f = ($line | split row -r '\s+')
+        if ($f | length) < 4 {
           null
         } else {
-          {
-            proto: $proto
-            local: $f.1
-            foreign: $f.2
-            pid: ($pid | into int)
+          let proto = ($f.0 | str uppercase)
+          let pid = ($f | last)
+          # `into int` on anything but digits is a hard error, so reject the row
+          # rather than crash the whole table on an unexpected line.
+          if ($proto not-in ['TCP' 'UDP']) or ($pid !~ '^\d+$') {
+            null
+          } else {
+            {
+              proto: $proto
+              local: $f.1
+              foreign: $f.2
+              pid: ($pid | into int)
+            }
           }
         }
       }
+    | compact
+  )
+
+  # An exit-0 netstat that parses to nothing (a stub, a wrapper, output this
+  # parser does not recognise) would make every port look free — a failure
+  # reported as a benign result. A real Windows netstat always lists sockets,
+  # so zero rows is an error, not an empty machine.
+  if ($rows | is-empty) {
+    error make {
+      msg: $"netstat returned no TCP/UDP rows: ($exe) exited 0 with no parseable sockets; refusing to report ports as free"
     }
-  | compact
+  }
+  $rows
 }
 
 # A TCP row is a listener when it has no peer; UDP has no connection at all.
@@ -63,6 +76,10 @@ def strip-port [local: string, suffix: string] {
 
 # Who is listening on a port: {port, listening, protocol, address, pid, process}.
 # A free port returns listening: false and nulls for everything else.
+#
+# A `netstat` that fails, is missing, or returns no parseable socket rows raises
+# instead of reporting the port free: "free" must mean "netstat looked and saw
+# nothing", never "netstat did not work".
 #
 # # Example
 # > aux-port-check 8080 | get process

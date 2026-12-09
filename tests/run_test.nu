@@ -72,6 +72,22 @@ let failure = (try {
         assert-equal $fed.exit 0 "stdin child exits 0"
         assert-equal ($fed.stdout | str trim) 'hello stdin' "--stdin reaches the child"
 
+        # Explicit empty text and no --stdin at all are both EOF, not a hang.
+        let empty_fed = (aux-run [$exe --stdin -c '$in | str length'] --stdin '' --timeout 5)
+        assert-equal $empty_fed.exit 0 "empty --stdin exits 0"
+        assert-equal ($empty_fed.stdout | str trim) '0' "empty --stdin delivers an empty string"
+        let no_stdin = (aux-run [$exe --stdin -c '$in | str length'] --timeout 5)
+        assert-equal $no_stdin.timed_out false "absent --stdin is EOF, not a hang"
+        assert-equal ($no_stdin.stdout | str trim) '0' "absent --stdin sees EOF"
+
+        # --- envs: merged over the inherited environment --------------------
+
+        let merge = (aux-run [$exe -c 'print $env.AUX_SPACE; print $env.AUX_EQ; print ($env.SystemRoot != null)'] --envs {AUX_SPACE: 'a b', AUX_EQ: 'x=y'})
+        let merge_lines = ($merge.stdout | lines)
+        assert-equal $merge_lines.0 'a b' "an --envs value with a space survives"
+        assert-equal $merge_lines.1 'x=y' "an --envs value with = survives"
+        assert-equal $merge_lines.2 'true' "--envs merges over the inherited environment"
+
         # --- envs ----------------------------------------------------------
 
         let envfed = (aux-run [$exe -c 'print $env.AUX_RUN_TEST'] --envs {AUX_RUN_TEST: 'from-flag'})
@@ -102,7 +118,7 @@ let failure = (try {
         assert-true (($nested | describe) =~ '^record') "aux-run inside job spawn returns a record"
         assert-equal $nested.exit 0 "nested run exits 0"
         assert-equal ($nested.stdout | str trim) 'nested' "nested run captures stdout"
-        try { job kill $nested_job } catch { }
+        try { job kill $nested_job } catch { null }
 
         # The timeout branch inside a job: the killed job must still deliver a
         # record to the current job, not to the root thread.
@@ -114,7 +130,7 @@ let failure = (try {
         assert-true (($nested_slow | describe) =~ '^record') "nested timeout returns a record"
         assert-equal $nested_slow.timed_out true "nested timeout is reported"
         assert-equal $nested_slow.exit (-1) "nested timeout exit is -1"
-        try { job kill $nested_slow_job } catch { }
+        try { job kill $nested_slow_job } catch { null }
 
         # --- timeout boundary: finishing near the deadline never raises ------
 
@@ -127,6 +143,34 @@ let failure = (try {
 
         assert-raises { aux-run [] } --match 'must not be empty' "empty cmd raises"
         assert-raises { aux-run ['aux-run-no-such-program-xyz'] } --match 'program not found' "unspawnable program raises"
+
+        # --- --cwd and --timeout argument guards --------------------------
+
+        assert-raises { aux-run [$exe -c 'print 1'] --cwd 'C:/no/such/dir/at/all' } --match 'does not exist' "a missing --cwd raises by name"
+        assert-raises { aux-run [$exe -c 'print 1'] --cwd $hi } --match 'not a directory' "a file as --cwd raises by name"
+        assert-raises { aux-run [$exe -c 'print 1'] --timeout (-1) } --match 'must be >= 0' "a negative --timeout raises"
+
+        let t0 = (date now)
+        let forever = (aux-run [$exe -c 'sleep 300ms'] --timeout 0)
+        let forever_wall = (((date now) - $t0) / 1ms | math round | into int)
+        assert-equal $forever.exit 0 "timeout 0 waits for the child"
+        assert-equal $forever.timed_out false "timeout 0 is not a timeout"
+        assert-true ($forever_wall >= 250) $"timeout 0 waited ($forever_wall)ms"
+
+        # --- large output is captured whole, not truncated -----------------
+
+        let big = (aux-run [$exe -c 'print ("x" | fill --width 100000 --character x)'])
+        assert-true (($big.stdout | str length) >= 100000) "large stdout is captured whole"
+
+        # --- a spawn failure names the program, even on the timeout path ---
+
+        let fake = ($fixture | path join 'fake.exe')
+        'not an executable' | save --force $fake
+        assert-raises { aux-run ['.\\fake.exe'] --cwd $fixture } --match 'could not run .*fake\.exe' "immediate spawn failure names the program"
+        let t1 = (date now)
+        assert-raises { aux-run ['.\\fake.exe'] --cwd $fixture --timeout 5 } --match 'could not run .*fake\.exe' "timeout-path spawn failure names the program"
+        let spawn_wall = (((date now) - $t1) / 1ms | math round | into int)
+        assert-true ($spawn_wall < 4000) $"a spawn failure does not pose as a ($spawn_wall)ms timeout"
 
         # --- aux-time ------------------------------------------------------
 

@@ -47,7 +47,7 @@ let failure = (try {
 
         # --- validation command: findings AND the gate ---------------------
         #
-        # Skip this unless the group is a checker (templates/check-command.nu).
+        # Skip this unless the group is a checker (templates/check-command.nu.tmpl).
         # A checker is not proven by "it ran": assert the finding list as data,
         # then assert that --fail turns the same input into a one-line raise.
         # Assert the skip path too: a missing/unreadable input must come back

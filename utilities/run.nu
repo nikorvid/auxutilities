@@ -75,7 +75,11 @@ export def aux-run [
   let started = (date now)
 
   if $timeout == 0 {
-    let captured = (capture $prog $args $target $stdin $envs)
+    let captured = (try {
+        capture $prog $args $target $stdin $envs
+      } catch { |err|
+        error make { msg: $"aux-run: could not run ($prog): (error-text $err)" }
+      })
     let elapsed = (elapsed-ms $started)
     return {
       command: $cmd
@@ -96,7 +100,17 @@ export def aux-run [
   # mailbox. `job id` is 0 in the main thread.
   let caller = (job id)
   let job_id = (job spawn --auto-kill {
-      capture $prog $args $target $stdin $envs | job send $caller --tag $tag
+      # A spawn failure (an .exe that is not one, permission denied) cannot be
+      # delivered as an error across `job recv`, so it would look like a
+      # timeout. Send it as data and raise it below with the program named.
+      let outcome = (try {
+          {ok: true, value: (capture $prog $args $target $stdin $envs)}
+        } catch { |err|
+          {ok: false, error: (error-text $err)}
+        })
+      # A late send after the caller has gone (timeout kill) must not print an
+      # error of its own; the record is already reported by then.
+      try { $outcome | job send $caller --tag $tag } catch { null }
     })
 
   let received = (try {
@@ -109,7 +123,7 @@ export def aux-run [
   if $received.timed_out {
     # The child can finish between the recv deadline and this kill, and killing
     # a job that already ended raises; a timeout must still return a record.
-    try { job kill $job_id } catch { }
+    try { job kill $job_id } catch { null }
     return {
       command: $cmd
       cwd: $target
@@ -122,7 +136,10 @@ export def aux-run [
     }
   }
 
-  let captured = ($received.msg)
+  if not $received.msg.ok {
+    error make { msg: $"aux-run: could not run ($prog): ($received.msg.error)" }
+  }
+  let captured = ($received.msg.value)
   {
     command: $cmd
     cwd: $target
@@ -180,4 +197,9 @@ def capture [
 # Whole milliseconds since a `date now` reading, rounded.
 def elapsed-ms [started: datetime] {
   (((date now) - $started) / 1ms | math round | into int)
+}
+
+# The human-readable message of a caught Nushell error record.
+def error-text [err: any] {
+  try { $err.msg } catch { try { $err | to nuon } catch { 'unknown error' } }
 }

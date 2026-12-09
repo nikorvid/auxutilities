@@ -67,13 +67,12 @@ $repoRoot = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 $nu = Get-Command nu -ErrorAction SilentlyContinue
 if (-not $nu) { throw 'nu is not on PATH; install Nushell first' }
 $catalogScript = "use '$repoRoot\mod.nu' *; (aux-catalog-check --no-fail) | to json --raw"
-# syntax covers every .nu the repo ships. templates/test.nu is deliberately
-# excluded: it is a placeholder whose `use` points at a module that does not
-# exist yet, so aux-nu-check reports "Module not found" by design (the
-# templates lane owns that fix). The other templates are checked.
-$syntaxScript = "use '$repoRoot\mod.nu' *; let f = ((glob utilities/*.nu) ++ (glob tests/*.nu) ++ (glob examples/*.nu) ++ (glob snippets/*.nu) ++ (glob templates/*.nu | where { |p| (`$p | path basename) != 'test.nu' }) ++ ['mod.nu']); {files: (`$f | length), diagnostics: (aux-nu-check `$f)} | to json --raw"
+# syntax covers every .nu the repo ships. Templates carry a `.tmpl` suffix
+# precisely so they are not live Nushell: a scaffold deliberately names a
+# REPLACE_ME module, so it cannot pass a syntax check until copied.
+$syntaxScript = "use '$repoRoot\mod.nu' *; let f = ((glob utilities/*.nu) ++ (glob tests/*.nu) ++ (glob examples/*.nu) ++ (glob snippets/*.nu) ++ (glob templates/*.nu) ++ ['mod.nu']); {files: (`$f | length), diagnostics: (aux-nu-check `$f)} | to json --raw"
 $namesScript = "use '$repoRoot\mod.nu' *; (aux-name-check ((glob snippets/*.nu) ++ (glob examples/*.nu) ++ (glob docs/*.md) ++ ['SKILL.md' 'AGENTS.md' 'README.md'])) | to json --raw"
-$samplesScript = "use '$repoRoot\mod.nu' *; (aux-doc-samples ((glob docs/*.md) ++ ['SKILL.md' 'README.md' 'AGENTS.md'])) | to json --raw"
+$samplesScript = "use '$repoRoot\mod.nu' *; (aux-doc-samples ((glob docs/*.md) ++ (glob snippets/*.md) ++ (glob templates/*.md) ++ ['SKILL.md' 'README.md' 'AGENTS.md'])) | to json --raw"
 $samplesProbe = "use '$repoRoot\mod.nu' *; (scope commands | where name == 'aux-doc-samples' | length)"
 
 # Human output is suppressed under -Json so stdout carries only the JSON object.

@@ -103,6 +103,7 @@ aux-name-check (glob 'snippets/*.nu')
 raises with all of them instead of returning, which is what a hook wants:
 
 ```nu
+use ./mod.nu *
 aux-name-check (glob 'snippets/*.nu') --fail
 ```
 
@@ -111,6 +112,7 @@ skipped, a `.nu` file is read line by line, and a `.md` file only inside fenced
 `nu` blocks. To catch a stale name in prose after a rename, pass the docs too:
 
 ```nu
+use ./mod.nu *
 let prose = ((glob 'docs/**/*.md') | append ['README.md' 'AGENTS.md'])
 aux-name-check ((glob 'snippets/*.nu') | append $prose) --fail
 ```

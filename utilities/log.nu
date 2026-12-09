@@ -255,6 +255,9 @@ export def aux-log-parse [
 
 # Only the error-level records from a log.
 #
+# `error`, `script error` and `critical` all count: a Godot log whose only
+# diagnostic is `CRITICAL: ...` must not come back empty from an errors query.
+#
 # # Example
 # > dub build o+e>| aux-log-errors --dialect d
 export def aux-log-errors [
@@ -266,5 +269,6 @@ export def aux-log-errors [
   if not ($dialect in $dialects) {
     error make { msg: $"unknown dialect ($dialect); use engine, d or auto" }
   }
-  parse-log (make-source $path $piped $max_kb) $dialect | where { |r| $r.level =~ 'error' }
+  parse-log (make-source $path $piped $max_kb) $dialect
+  | where { |r| $r.level in ['error' 'script error' 'critical'] }
 }

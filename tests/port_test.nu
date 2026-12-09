@@ -8,10 +8,12 @@ use ../utilities/internal.nu [ps-exe win-exe]
 # host. PowerShell binds loopback:0, reports the chosen port + its pid through a
 # JSON file, then sleeps until the test kills it.
 
-let listener_ps = r#'$l = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0)
-$l.Start()
-$p = $l.LocalEndpoint.Port
-@{ port = $p; pid = $PID } | ConvertTo-Json -Compress | Set-Content -Encoding ASCII -Path $env:AUX_PORT_FILE
+let listener_ps = r#'$t = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0)
+$t.Start()
+$a = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Any, 0)
+$a.Start()
+$u = [Net.Sockets.UdpClient]::new([Net.IPEndPoint]::new([Net.IPAddress]::Loopback, 0))
+@{ port = $t.LocalEndpoint.Port; any = $a.LocalEndpoint.Port; udp = $u.Client.LocalEndPoint.Port; pid = $PID } | ConvertTo-Json -Compress | Set-Content -Encoding ASCII -Path $env:AUX_PORT_FILE
 Start-Sleep -Seconds 120
 '#
 
@@ -71,6 +73,8 @@ if $free_port == null {
 
 # Immutable snapshots: a closure cannot capture a `mut` variable.
 let bound_port = $info.port
+let bound_any = $info.any
+let bound_udp = $info.udp
 let bound_pid = $info.pid
 let live_snapshot = $live
 let free_snapshot = $free_port
@@ -89,6 +93,22 @@ let failure = (try {
         let waited = (aux-wait-for-port $bound_port --timeout 2)
         assert-equal $waited.listening true "wait sees the listener"
         assert-equal $waited.pid $bound_pid "wait keeps the owner"
+
+        # The same listener bound to 0.0.0.0 is still a listener: netstat shows
+        # the wildcard address, not loopback.
+        let any = (aux-port-check $bound_any)
+        assert-equal $any.listening true "a wildcard-bound listener is seen"
+        assert-equal $any.address '0.0.0.0' "wildcard address is exact"
+        assert-equal $any.pid $bound_pid "wildcard listener keeps the owner"
+        assert-equal $any.protocol 'TCP' "wildcard listener is TCP"
+
+        # A UDP socket is a listener even though it has no TCP-style state.
+        let udp = (aux-port-check $bound_udp)
+        assert-equal $udp.listening true "a UDP-only socket is seen as listening"
+        assert-equal $udp.protocol 'UDP' "UDP protocol is reported"
+        assert-equal $udp.address '127.0.0.1' "UDP bound to loopback reports loopback"
+        assert-equal $udp.pid $bound_pid "UDP socket keeps the owner"
+        assert-equal (aux-wait-for-port $bound_udp --timeout 2).listening true "wait sees a UDP socket"
 
         let a = (aux-port-check $bound_port)
         let b = (aux-port-check $bound_port)
@@ -131,3 +151,22 @@ assert-raises { aux-port-check 70000 } --match '0\.\.65535'
 assert-raises { aux-port-check -1 } --match '0\.\.65535'
 assert-raises { aux-wait-for-port $free_snapshot --timeout -1 } --match 'timeout must be >= 0'
 assert-raises { aux-wait-for-port $free_snapshot --interval 0 } --match 'interval must be >= 1'
+
+# A broken netstat must never look like a free port. Point SystemRoot at an
+# empty directory so win-exe cannot resolve netstat.exe: both commands have to
+# surface the tool failure, and wait must not turn it into "never opened".
+let fake_root = ($env.TEMP | path join 'auxutilities-port-fakeroot')
+if ($fake_root | path exists) { rm -rf $fake_root }
+mkdir $fake_root
+let broken_check = (try {
+    with-env { SystemRoot: $fake_root } { aux-port-check $bound_port } | to nuon
+  } catch { |err| $err.msg })
+assert-true ($broken_check =~ 'netstat') "a broken netstat raises instead of reporting the port free"
+assert-true ($broken_check =~ 'not found') "the failure names the missing tool"
+
+let broken_wait = (try {
+    with-env { SystemRoot: $fake_root } { aux-wait-for-port $bound_port --timeout 1 } | to nuon
+  } catch { |err| $err.msg })
+assert-true ($broken_wait =~ 'netstat') "wait surfaces a broken netstat, not a timeout"
+assert-true (not ($broken_wait =~ 'was not listening')) "wait does not mistake a tool failure for a closed port"
+rm -rf $fake_root

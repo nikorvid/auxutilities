@@ -57,7 +57,11 @@ export def aux-ps [
   let started = (date now)
 
   if $timeout == 0 {
-    let r = (^$exe -NoProfile -ExecutionPolicy Bypass -File $abs ...$args | complete)
+    let r = (try {
+        ^$exe -NoProfile -ExecutionPolicy Bypass -File $abs ...$args | complete
+      } catch { |err|
+        error make { msg: $"aux-ps: could not run ($abs): (error-text $err)" }
+      })
     let elapsed = (((date now) - $started) / 1ms | math round | into int)
     return {
       script: $abs
@@ -78,8 +82,17 @@ export def aux-ps [
   # main thread.
   let caller = (job id)
   let job_id = (job spawn --auto-kill {
-    let r = (^$exe -NoProfile -ExecutionPolicy Bypass -File $abs ...$args | complete)
-    {code: $r.exit_code, out: $r.stdout, err: $r.stderr} | job send $caller --tag $tag
+    # A spawn failure cannot cross `job recv` as an error, so send it as data
+    # and raise it below with the script named instead of reporting a timeout.
+    let outcome = (try {
+        let r = (^$exe -NoProfile -ExecutionPolicy Bypass -File $abs ...$args | complete)
+        {ok: true, code: $r.exit_code, out: $r.stdout, err: $r.stderr}
+      } catch { |err|
+        {ok: false, error: (error-text $err)}
+      })
+    # A late send after the caller has gone (timeout kill) must not print an
+    # error of its own; the record is already reported by then.
+    try { $outcome | job send $caller --tag $tag } catch { null }
   })
 
   let received = (try {
@@ -92,7 +105,7 @@ export def aux-ps [
 
   if $received.timed_out {
     # The job may have finished between the recv timeout and this kill.
-    try { job kill $job_id } catch { }
+    try { job kill $job_id } catch { null }
     return {
       script: $abs
       exit: -1
@@ -104,6 +117,10 @@ export def aux-ps [
     }
   }
 
+  if not $received.msg.ok {
+    error make { msg: $"aux-ps: could not run ($abs): ($received.msg.error)" }
+  }
+
   {
     script: $abs
     exit: $received.msg.code
@@ -113,4 +130,9 @@ export def aux-ps [
     duration_ms: $elapsed
     timed_out: false
   }
+}
+
+# The human-readable message of a caught Nushell error record.
+def error-text [err: any] {
+  try { $err.msg } catch { try { $err | to nuon } catch { 'unknown error' } }
 }

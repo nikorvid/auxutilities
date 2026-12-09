@@ -71,7 +71,22 @@ try {
     assert-true (($nested | describe) =~ '^record') "nested aux-ps timeout returns a record"
     assert-equal $nested.timed_out true "nested aux-ps timeout is reported"
     assert-equal $nested.exit (-1) "nested aux-ps timeout exit is -1"
-    try { job kill $nested_job } catch { }
+    try { job kill $nested_job } catch { null }
+
+    # --- failures carry their cause; silent success stays silent --------
+    write-body $dir 'syntax.ps1' 'Write-Output "unterminated'
+    write-body $dir 'empty.ps1' ''
+
+    let syntax = (aux-ps ([$dir 'syntax.ps1'] | path join))
+    assert-equal $syntax.ok false "a syntax error is not ok"
+    assert-true ($syntax.exit != 0) "a syntax error exits non-zero"
+    assert-true (($syntax.stderr | str contains 'char')) "a syntax error names its cause"
+
+    let silent = (aux-ps ([$dir 'empty.ps1'] | path join))
+    assert-equal $silent.exit 0 "an empty script exits 0"
+    assert-equal $silent.ok true "an empty script is ok"
+    assert-equal ($silent.stdout | str trim) '' "an empty script has no stdout"
+    assert-equal ($silent.stderr | str trim) '' "an empty script has no stderr"
 
     # --- only bad paths raise ---
     assert-raises { aux-ps ([$dir 'missing.ps1'] | path join) } --match 'not found'
@@ -85,7 +100,7 @@ try {
     assert-equal $verify.exit 0 "repo fixture check exits 0"
     assert-true (($verify.stdout | str contains 'same')) "repo fixture check reports fixtures"
 } catch { |e|
-    try { rm -rf $dir } catch { }
+    try { rm -rf $dir } catch { null }
     error make { msg: ($e.msg | default 'ps test failed') }
 }
 
