@@ -3,6 +3,7 @@
 Shared utilities for development tasks on this Windows machine. Load the library first:
 
 ```nu
+# skip-check: absolute path for this machine
 use 'C:\workspace2\auxutilities\mod.nu' *
 ```
 
@@ -134,7 +135,7 @@ Everything here is Nushell plus two PowerShell backends — there is no DLL to b
 ## Verification
 
 ```nu
-nu C:\workspace2\auxutilities\tests\run-tests.nu
+nu tests\run-tests.nu
 ```
 
 Run this after any change. `tests/invariants_test.nu` enforces the things prose cannot: INDEX and the loaded commands agree, every row is complete, no command is exported by two modules, every module is registered in `utilities/mod.nu`, every command is referenced by a test, and INDEX parameter names match `scope commands`.

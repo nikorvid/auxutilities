@@ -26,8 +26,18 @@ Read `docs/architecture.md` for the module map and design rules, `AGENTS.md` for
 
 ## Load
 
+From anywhere on this machine, use the absolute path:
+
 ```nu
+# skip-check: absolute path for this machine
 use 'C:\workspace2\auxutilities\mod.nu' *
+```
+
+From the repo root a relative path is enough — and this block is executed by the doc-sample gate, so it cannot rot:
+
+```nu
+use mod.nu *
+aux-catalog | length    # 48
 ```
 
 All commands are prefixed `aux-` so a glob import cannot shadow a Nushell builtin.

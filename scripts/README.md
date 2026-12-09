@@ -134,13 +134,17 @@ Things that broke, or nearly broke, and must not regress:
 
 ## CI
 
-`.github/workflows/check.yml` runs this gate on `windows-latest` with
-`-Tier headless`, on every push and pull request. It installs Nushell from the
-official release archive (no third-party action), then runs:
+`scripts/check.ps1` runs this gate on `windows-latest`, on every push and pull
+request. It installs Nushell from the official release archive (no third-party
+action), then runs:
 
 ```powershell
-./scripts/check.ps1 -Json -Tier headless
+./scripts/check.ps1 -Tier headless
 ```
+
+Human output, not `-Json`: a CI log is read by a person when it fails, and the
+table plus the captured first failure is what makes the failure diagnosable.
+`-Json` stays available for tooling that wants to parse the result.
 
 Why it can run on a bare runner: every fixture is self-owned (the port test
 binds its own listener, the asset test generates its own files), and desktop
