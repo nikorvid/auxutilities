@@ -11,7 +11,7 @@ assert-equal (($result | columns | sort)) [install_hints missing nushell ready t
 
 let expected_tools = ['git' 'magick' 'netstat' 'powershell' 'taskkill']
 assert-equal (($result.tools | get name | sort)) ($expected_tools | sort) "tool list matches the real call sites"
-assert-equal (($result.tools.0 | columns | sort)) [core found name path used_by] "tool row keys"
+assert-equal (($result.tools.0 | columns | sort)) [capabilities core found name path used_by] "tool row keys"
 
 # found and path always agree; an absent tool carries null, never "".
 assert-equal (($result.tools | where { |t| $t.found } | all { |t| $t.path != null })) true "found tools have a path"
@@ -63,3 +63,35 @@ if ($nu.os-info.name) == 'windows' {
 assert-equal $hidden.ready false "ready is false when core tools are missing"
 assert-true (('git' in ($hidden.install_hints | columns))) "a missing git still yields its hint"
 assert-true (('magick' in ($hidden.install_hints | columns))) "a missing optional tool still yields its hint"
+
+# --- capability filtering ---
+
+let win32_only = (aux-deps-check --only [win32])
+assert-equal (($win32_only.tools | get name | sort)) ['powershell'] "win32 needs only PowerShell"
+assert-true (('git' not-in ($win32_only.tools | get name))) "filtered tools exclude git"
+assert-true (('git' not-in $win32_only.missing)) "filtered missing excludes git"
+assert-true (('win32' in $win32_only.tools.0.capabilities)) "the surviving row keeps its capability"
+
+let native_only = (aux-deps-check --only [native])
+assert-equal (($native_only.tools | length)) 0 "native needs no external tool"
+assert-equal ($native_only.missing) [] "native has nothing missing"
+assert-equal $native_only.ready $native_only.nushell.meets_min "native ready follows the version floor alone"
+
+# Selecting a capability makes its tools required: screenshot needs magick even
+# though magick is optional in the unfiltered report.
+let magick_found = (((which magick | where { |r| not ($r.path | is-empty) }) | length) > 0)
+let shot_only = (aux-deps-check --only [screenshot])
+assert-equal $shot_only.ready ($magick_found and $shot_only.nushell.meets_min) "screenshot readiness tracks magick"
+assert-equal (($shot_only.tools | get name)) ['magick'] "screenshot needs only magick"
+if not $magick_found {
+    assert-true (('magick' in $shot_only.missing)) "an absent magick is missing when screenshot is selected"
+    assert-equal (($shot_only.install_hints | columns | sort)) ['magick'] "the install hint survives the filter"
+}
+
+# Two capabilities union their tools.
+let two = (aux-deps-check --only [git port])
+assert-equal (($two.tools | get name | sort)) ['git' 'netstat'] "filtering unions capabilities"
+
+# An unknown capability is refused, and the message names the valid ones.
+assert-raises { aux-deps-check --only [nope] } --match 'unknown capability: nope'
+assert-raises { aux-deps-check --only [git nope] } --match 'valid: git, process, port, win32, screenshot, native'

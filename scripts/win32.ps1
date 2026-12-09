@@ -17,7 +17,13 @@ param(
     # Resolve the target and return the plan without sending anything.
     [switch]$DryRun,
     # Consent to act on the real desktop for this one call.
-    [switch]$Yes
+    [switch]$Yes,
+    # Allow a message outside the small default set.
+    [switch]$AnyMsg,
+    # Allow a message that can destroy window state.
+    [switch]$Force,
+    # Which visible dialog to accept; -1 means "the only one".
+    [int]$Index = -1
 )
 
 # A non-terminating error (a failed Bitmap.Save, for instance) must become a
@@ -142,6 +148,15 @@ public static class AuWin32
 
     [DllImport("user32.dll")]
     public static extern IntPtr GetDesktopWindow();
+
+    [DllImport("user32.dll")]
+    public static extern bool EnumChildWindows(IntPtr parent, EnumProc proc, IntPtr lParam);
+
+    [DllImport("user32.dll")]
+    public static extern int GetDlgCtrlID(IntPtr h);
+
+    [DllImport("user32.dll")]
+    public static extern IntPtr GetDlgItem(IntPtr dialog, int id);
 
     [DllImport("user32.dll")]
     public static extern void mouse_event(uint flags, uint dx, uint dy, uint data, UIntPtr extra);
@@ -298,11 +313,7 @@ function Format-Target($target) {
 function Assert-DesktopAllowed([string]$action, [string]$phrase) {
     if ($Yes) { return }
     if ($env:AUX_ALLOW_DESKTOP_INPUT -eq '1') { return }
-    # Write the refusal directly: a throw would be reformatted and wrapped at
-    # the console width, and the caller only reads the first stderr line, so a
-    # long window title would truncate the target out of the message.
-    [Console]::Error.WriteLine("aux-$($action): refusing to $phrase; re-run with --yes, or --dry-run to inspect")
-    exit 1
+    Refuse "aux-$($action): refusing to $phrase; re-run with --yes, or --dry-run to inspect"
 }
 
 # Walk a menu path and return the item that would be clicked. Read-only, so a
@@ -325,6 +336,63 @@ function Resolve-MenuItem([IntPtr]$menu, [string]$item) {
         throw "menu item '$leaf' opens a submenu and cannot be clicked"
     }
     [ordered]@{ index = $itemIndex; item_id = [int64]$itemId; text = $leaf }
+}
+
+# Print one line to stderr and stop. A throw would be reformatted and wrapped,
+# and the caller only reads the first stderr line.
+function Refuse([string]$message) {
+    [Console]::Error.WriteLine($message)
+    exit 1
+}
+
+# The message policy for aux-window-post. Anything outside the default set needs
+# --any-msg; anything that can destroy window state needs --any-msg and --force.
+$script:msg_names = @{
+    0x0    = 'WM_NULL'
+    0x10   = 'WM_CLOSE'
+    0x11   = 'WM_QUERYENDSESSION'
+    0x100  = 'WM_KEYDOWN'
+    0x101  = 'WM_KEYUP'
+    0x111  = 'WM_COMMAND'
+    0x112  = 'WM_SYSCOMMAND'
+    0xF060 = 'SC_CLOSE'
+}
+$script:msg_default = @(0x0, 0x111, 0x100, 0x101)
+$script:msg_destructive = @(0x10, 0x11, 0x112, 0xF060)
+
+function Get-MessagePolicy([int64]$id) {
+    # Hashtable keys are [int]; a [long] lookup misses on type equality.
+    $key = [int]$id
+    $name = if ($script:msg_names.ContainsKey($key)) { $script:msg_names[$key] } else { 'unknown' }
+    [ordered]@{ id = $id; name = $name; hex = ('0x{0:X}' -f $id) }
+}
+
+# Buttons a dialog actually exposes, visible ones only, so a refusal can name
+# them instead of claiming "no button" without evidence.
+function Get-DialogButtons([IntPtr]$dialog) {
+    $buttons = New-Object System.Collections.ArrayList
+    $callback = [AuWin32+EnumProc] {
+        param($h, $lparam)
+        if (-not [AuWin32]::IsWindowVisible($h)) { return $true }
+        $cls = New-Object System.Text.StringBuilder 64
+        [void][AuWin32]::GetClassName($h, $cls, $cls.Capacity)
+        if ($cls.ToString() -eq 'Button') {
+            $text = New-Object System.Text.StringBuilder 256
+            [void][AuWin32]::GetWindowText($h, $text, $text.Capacity)
+            [void]$buttons.Add([ordered]@{
+                    id   = [int64][AuWin32]::GetDlgCtrlID($h)
+                    text = $text.ToString()
+                })
+        }
+        return $true
+    }
+    [void][AuWin32]::EnumChildWindows($dialog, $callback, [IntPtr]::Zero)
+    return $buttons
+}
+
+# "0: 'Save changes?', 1: 'Error'" — how a refusal lists candidate dialogs.
+function Format-DialogList($dialogs) {
+    (0..($dialogs.Count - 1) | ForEach-Object { "$($_): '$($dialogs[$_].title)'" }) -join ', '
 }
 
 switch ($Action) {
@@ -402,16 +470,38 @@ switch ($Action) {
     }
     'AcceptDialog' {
         $dialogs = @(Get-Dialogs $ProcessId)
-        if ($dialogs.Count -eq 0) { throw 'no dialog found' }
-        $target = [ordered]@{ pid = $ProcessId; hwnd = [int64]$dialogs[0].hwnd; title = $dialogs[0].title }
-        if (-not [AuWin32]::IsWindow([IntPtr][int64]$dialogs[0].hwnd)) {
-            throw 'dialog disappeared before it could be accepted'
+
+        if ($Index -ge 0) {
+            if ($Index -ge $dialogs.Count) {
+                Refuse "aux-dialog-accept: index $Index is out of range; $(@($dialogs).Count) visible dialogs$(if ($dialogs.Count -gt 0) { " ($(Format-DialogList $dialogs))" })"
+            }
+            $chosen = $Index
+        }
+        else {
+            if ($dialogs.Count -eq 0) { throw 'no dialog found' }
+            if ($dialogs.Count -gt 1) {
+                Refuse "aux-dialog-accept: refusing: $($dialogs.Count) visible dialogs for pid $($ProcessId); pass --index to choose ($(Format-DialogList $dialogs))"
+            }
+            $chosen = 0
         }
 
-        $planned = [ordered]@{ button_id = 1 }
+        $hwnd = [IntPtr][int64]$dialogs[$chosen].hwnd
+        if (-not [AuWin32]::IsWindow($hwnd)) {
+            throw 'dialog disappeared before it could be accepted'
+        }
+        $target = [ordered]@{ pid = $ProcessId; hwnd = [int64]$hwnd; title = $dialogs[$chosen].title }
+
+        # WM_COMMAND id 1 only means "accept" when the dialog actually has it.
+        $buttons = @(Get-DialogButtons $hwnd)
+        if (-not ($buttons | Where-Object { $_.id -eq 1 })) {
+            $found = if ($buttons.Count -eq 0) { 'none' } else { ($buttons | ForEach-Object { "$($_.id): '$($_.text)'" }) -join ', ' }
+            Refuse "aux-dialog-accept: dialog '$($dialogs[$chosen].title)' has no button id 1 (buttons: $found)"
+        }
+
+        $planned = [ordered]@{ index = $chosen; button_id = 1; buttons = $buttons }
         if ($DryRun) { Write-Plan 'dialog-accept' $target $planned $false; break }
         Assert-DesktopAllowed 'dialog-accept' "accept dialog $(Format-Target $target)"
-        if (-not [AuWin32]::PostMessage([IntPtr][int64]$dialogs[0].hwnd, 0x111, [IntPtr]1, [IntPtr]::Zero)) {
+        if (-not [AuWin32]::PostMessage($hwnd, 0x111, [IntPtr]1, [IntPtr]::Zero)) {
             throw 'PostMessage rejected for the dialog'
         }
         Write-Plan 'dialog-accept' $target $planned $true
@@ -450,10 +540,30 @@ switch ($Action) {
         if (-not [AuWin32]::IsWindow($h)) { throw "no such window: $Hwnd" }
 
         $target = Get-WindowInfo $h
-        $planned = [ordered]@{ msg = [int64]$Msg; w = [int64]$W; l = [int64]$L }
+        $info = Get-MessagePolicy ([int64]$Msg)
+        $policy = 'default'
+        if ($script:msg_destructive -contains $info.id) {
+            if (-not ($AnyMsg -and $Force)) {
+                Refuse "aux-window-post: refusing $($info.hex) ($($info.name)) to $(Format-Target $target); it can destroy window state, so pass --any-msg --force, or --dry-run to inspect"
+            }
+            $policy = 'force'
+        }
+        elseif ($script:msg_default -notcontains $info.id) {
+            if (-not $AnyMsg) {
+                Refuse "aux-window-post: refusing $($info.hex) ($($info.name)) to $(Format-Target $target); pass --any-msg to allow it, or --dry-run to inspect"
+            }
+            $policy = 'any-msg'
+        }
+
+        $planned = [ordered]@{
+            msg    = $info.id
+            name   = $info.name
+            w      = [int64]$W
+            l      = [int64]$L
+            policy = $policy
+        }
         if ($DryRun) { Write-Plan 'window-post' $target $planned $false; break }
-        $hex = ('0x{0:X}' -f [int64]$Msg)
-        Assert-DesktopAllowed 'window-post' "post $hex to $(Format-Target $target)"
+        Assert-DesktopAllowed 'window-post' "post $($info.hex) to $(Format-Target $target)"
         if (-not [AuWin32]::PostMessage($h, [uint32]$Msg, [IntPtr]$W, [IntPtr]$L)) {
             throw "PostMessage failed for msg $Msg"
         }

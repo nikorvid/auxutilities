@@ -13,15 +13,44 @@ Requires **Nushell 0.106 or newer** (0.117.1 is what is tested here). Two reason
 
 ## Tools
 
-| Tool | Used by | Core | If absent |
-| --- | --- | --- | --- |
-| `git` | `aux-git-root`, `aux-git-branch`, `aux-git-changed`, `aux-git-log` | yes | those four raise; everything else works |
-| `powershell` / `pwsh` | `aux-process-find --cmdline`, `aux-window-screenshot`, `aux-menu-click`, `aux-window-list`, `aux-window-focus`, `aux-window-post`, `aux-mouse-click`, `aux-dialog-list`, `aux-dialog-accept` | on Windows | those raise; `aux-process-find` without `--cmdline` still works through the native `ps` table |
-| `netstat.exe` | `aux-port-check`, `aux-wait-for-port` | on Windows | both raise instead of reporting the port free |
-| `taskkill.exe` | `aux-process-stop-name`, `aux-process-stop-tree` (not `--dry-run`) | on Windows | the kill raises; the plan-only paths still work |
-| `magick` (ImageMagick) | `aux-shot-diff` | no | `aux-shot-diff` raises with an install hint; `aux-shot-accept` does not need it |
+Contract per tool: which commands need it, and what a caller sees when it is
+missing. `raise` means only the listed commands stop; the rest of the library
+keeps working. `degrade` means a fallback path still works.
 
-"Core" means required for the library to promise its behaviour on that OS. ImageMagick is optional: only one command needs it, and it fails with a hint when it is missing.
+| Tool | Capability | Commands that need it | When it is missing |
+| --- | --- | --- | --- |
+| `git` | `git` | `aux-git-root`, `aux-git-branch`, `aux-git-changed`, `aux-git-log` | `raise` - those four fail with Nushell's "External command failed" |
+| `powershell` / `pwsh` | `process`, `win32` | `aux-window-screenshot`, `aux-menu-click`, `aux-window-list`, `aux-window-focus`, `aux-window-post`, `aux-mouse-click`, `aux-dialog-list`, `aux-dialog-accept`, and `aux-process-find --cmdline` | `raise`; `degrade` for `aux-process-find` without `--cmdline`, which uses the native `ps` table and never calls PowerShell |
+| `netstat.exe` | `port` | `aux-port-check`, `aux-wait-for-port` | `raise` - never reports a port free when the tool itself failed |
+| `taskkill.exe` | `process` | `aux-process-stop-name` (real stop only), `aux-process-stop-tree` (real stop only) | `raise` on a real stop; `degrade` for `--dry-run` and `aux-process-find`, `aux-process-children`, `aux-process-tree`, `aux-webview-children`, which are native |
+| `magick` (ImageMagick) | `screenshot` | `aux-shot-diff` | `raise` with an install hint; `degrade` for `aux-shot-accept`, which never calls it |
+| none | `native` | `aux-grep`, `aux-grep-count`, `aux-file-excerpt`, `aux-file-normalize`, `aux-text-*`, `aux-file-backup`, `aux-log-*`, `aux-catalog*`, `aux-find-command`, `aux-asset-lint`, `aux-project-root`, `aux-tool-check`, `aux-deps-check`, `aux-semver-compare`, `aux-shot-accept`, the `aux-with-*`/`aux-rust-path` helpers and `aux-hello` | row only - no external tool is involved |
+
+"Core" means required for the library to promise its behaviour on that OS:
+`git` everywhere; PowerShell, netstat and taskkill on Windows. ImageMagick is
+optional in the default report - only one command needs it - but selecting the
+`screenshot` capability makes it required.
+
+## Capabilities
+
+`aux-deps-check --only <list>` filters the report to the tools that serve the
+selected capabilities:
+
+| Capability | Tool(s) | Commands it covers |
+| --- | --- | --- |
+| `git` | `git` | the four `aux-git-*` helpers |
+| `process` | PowerShell, `taskkill.exe` | process lookup (command line), stop, tree, webview count |
+| `port` | `netstat.exe` | `aux-port-check`, `aux-wait-for-port` |
+| `win32` | PowerShell | window list/focus/post, menu click, mouse click, dialogs, window screenshot |
+| `screenshot` | `magick` | `aux-shot-diff`, `aux-shot-accept` |
+| `native` | none | everything built from Nushell built-ins only |
+
+Under `--only`, every tool backing a selected capability is required, so
+`ready` answers "can the selected capabilities work here?" - `--only screenshot`
+is false when `magick` is absent, even though the unfiltered `ready` ignores
+that optional tool. `--only native` returns an empty tool list and is ready
+whenever the Nushell floor is met. An unknown capability raises and lists the
+valid names.
 
 ## How a tool is resolved
 
@@ -37,15 +66,17 @@ Returns one record:
 
 ```nu
 {
-  ready: bool          # no core tool missing AND nushell.meets_min is true
-  tools: [{name, found, path, used_by, core}]  # one row per tool, always
-  missing: [string]    # absent core tools
+  ready: bool          # no required tool missing AND nushell.meets_min is true
+  tools: [{name, found, path, capabilities, used_by, core}]  # one row per tool
+  missing: [string]    # absent required tools (core, or the --only selection)
   install_hints: {}    # hints for the absent tools that have one
   nushell: {version, minimum, meets_min}
 }
 ```
 
-An absent tool is a row with `found: false` and a null `path`, never an error. `core` is set from the current OS, so on macOS or Linux the Windows-only tools are non-core and their absence does not make `ready` false. Only `git` is core there; the port, process-stop and Win32 commands are unavailable. Below the Nushell floor, `ready` is false even if every tool resolves.
+An absent tool is a row with `found: false` and a null `path`, never an error. `core` is set from the current OS, so on macOS or Linux the Windows-only tools are non-core and their absence does not make the unfiltered `ready` false. Only `git` is core there; the port, process-stop and Win32 commands are unavailable. Below the Nushell floor, `ready` is false even if every tool resolves.
+
+`--only <capability list>` restricts `tools`, `missing` and `install_hints` to the selected capabilities and makes their tools required (see the capability table above). An unknown capability raises with the valid names.
 
 ## Install
 

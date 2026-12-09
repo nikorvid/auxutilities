@@ -65,42 +65,83 @@ export def aux-shot-diff [
 
 # Promote the candidate image to the new baseline.
 #
-# Refuses an empty or unreadable candidate, and refuses to copy a file onto
-# itself, so a broken capture can never destroy the golden image.
+# Refuses an empty or unreadable candidate, a `.png` that is not a PNG, a
+# candidate that is the baseline itself, and a baseline path ending in a
+# separator, so a broken capture can never destroy the golden image. Returns
+# `{baseline, candidate, bytes}` with absolute paths.
+#
+# The destination directory is never created silently: a missing parent raises
+# and asks for `--mkdir`, which creates exactly one level. `--dry-run` returns
+# `{baseline, candidate, would_write}` and writes nothing.
 #
 # # Example
 # > aux-shot-accept baseline.png candidate.png
-export def aux-shot-accept [baseline: string, candidate: string] {
-  if not ($candidate | path exists) {
-    error make { msg: $"candidate not found: ($candidate)" }
-  }
-  if ($candidate | path type) != 'file' {
-    error make { msg: $"candidate is not a file: ($candidate)" }
+# > aux-shot-accept assets/baseline.png shot.png --mkdir --dry-run
+export def aux-shot-accept [baseline: string, candidate: string, --mkdir, --dry-run] {
+  if (($baseline | str ends-with '/') or ($baseline | str ends-with '\')) {
+    error make { msg: $"baseline must name a file, not a directory: ($baseline)" }
   }
 
-  let size = ((ls $candidate | get 0.size) | into int)
+  let candidate_abs = ($candidate | path expand)
+  if not ($candidate_abs | path exists) {
+    error make { msg: $"candidate not found: ($candidate_abs)" }
+  }
+  if ($candidate_abs | path type) != 'file' {
+    error make { msg: $"candidate is not a file: ($candidate_abs)" }
+  }
+
+  let size = ((ls $candidate_abs | get 0.size) | into int)
   if $size == 0 {
-    error make { msg: $"candidate is empty: ($candidate)" }
+    error make { msg: $"candidate is empty: ($candidate_abs)" }
   }
 
-  if ($candidate | path expand) == ($baseline | path expand) {
+  let baseline_abs = ($baseline | path expand)
+  if $candidate_abs == $baseline_abs {
     error make { msg: "candidate and baseline are the same file" }
   }
-
-  if (($candidate | path parse).extension | str lowercase) == 'png' and not (is-png $candidate) {
-    error make { msg: $"candidate is not a PNG: ($candidate)" }
+  if ($baseline_abs | path exists) and (($baseline_abs | path type) != 'file') {
+    error make { msg: $"baseline exists and is not a file: ($baseline_abs)" }
   }
 
-  let parent = ($baseline | path dirname)
-  if not ($parent | path exists) {
+  if (($candidate_abs | path parse).extension | str lowercase) == 'png' and not (is-png $candidate_abs) {
+    error make { msg: $"candidate is not a PNG: ($candidate_abs)" }
+  }
+
+  let parent = ($baseline_abs | path dirname)
+  let parent_exists = ($parent | path exists)
+  let grandparent = ($parent | path dirname)
+  let would_write = (if not ($baseline_abs | path exists) {
+      true
+    } else {
+      (open --raw $baseline_abs) != (open --raw $candidate_abs)
+    })
+
+  # Validate the destination plan before either writing or returning a dry run.
+  if not $parent_exists {
+    if not $mkdir {
+      error make { msg: $"destination directory does not exist: ($parent); pass --mkdir to create it" }
+    }
+    if not ($grandparent | path exists) {
+      error make {
+        msg: $"cannot create ($parent): ($grandparent) does not exist \(--mkdir creates one level only\)"
+      }
+    }
+  }
+
+  if $dry_run {
+    return {baseline: $baseline_abs, candidate: $candidate_abs, would_write: $would_write}
+  }
+
+  if not $parent_exists {
     mkdir $parent
   }
+
   # `cp` reports nothing on a refused write, so a read-only baseline would look
   # accepted while staying untouched.
-  let bytes = (copy-verified $candidate $baseline)
+  let bytes = (copy-verified $candidate_abs $baseline_abs)
   {
-    baseline: $baseline
-    candidate: $candidate
+    baseline: $baseline_abs
+    candidate: $candidate_abs
     bytes: $bytes
   }
 }

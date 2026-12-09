@@ -5,29 +5,37 @@ use internal.nu [open-text copy-verified]
 # Normalize line endings in place to `lf` or `crlf`.
 #
 # Handles CRLF, lone CR and LF, so a classic-Mac file is fixed too. Returns
-# `{path, ending, changed}` — no write happens when the file is already right.
+# `{path, ending, changed}` with `path` expanded to an absolute path — no write
+# happens when the file is already right. The rewrite stages a sibling temp and
+# swaps it in, then verifies the byte count, so a failed write cannot leave a
+# half-written file. `--dry-run` returns `{path, would_change}` and writes
+# nothing.
+#
 # The rewrite is in place with no backup; call aux-file-backup first if you
 # need one.
 #
 # # Example
 # > aux-file-normalize src/main.d lf
-export def aux-file-normalize [path: string, ending: string = "lf"] {
+# > aux-file-normalize src/main.d crlf --dry-run
+export def aux-file-normalize [path: string, ending: string = "lf", --dry-run] {
   if $ending not-in ['lf' 'crlf'] {
     error make { msg: $"unknown ending ($ending); use lf or crlf" }
   }
+
+  let target = ($path | path expand)
 
   # Saving writes UTF-8, so normalising a UTF-16 file would silently transcode
   # it (and drop its BOM). Refuse instead; converting encodings is not this
   # command's job. A BOM-less UTF-16 file arrives as a string with NULs, so the
   # byte-stream check alone is not enough.
-  let probe = (open --raw $path)
+  let probe = (open --raw $target)
   if ($probe | describe) != 'string' {
     let head = (try { $probe | bytes at 0..1 } catch { 0x[] })
     let kind = (if ($head == 0x[FFFE]) or ($head == 0x[FEFF]) { 'UTF-16' } else { 'non-UTF-8' })
-    error make { msg: $"refusing to rewrite a ($kind) file: ($path); convert it to UTF-8 first" }
+    error make { msg: $"refusing to rewrite a ($kind) file: ($target); convert it to UTF-8 first" }
   }
   if ($probe | str contains "\u{0000}") {
-    error make { msg: $"refusing to transcode UTF-16 file: ($path); convert it to UTF-8 first" }
+    error make { msg: $"refusing to transcode UTF-16 file: ($target); convert it to UTF-8 first" }
   }
 
   # A UTF-8 BOM is load-bearing for `.ps1` (PowerShell 5.1 reads a BOM-less
@@ -44,10 +52,36 @@ export def aux-file-normalize [path: string, ending: string = "lf"] {
   let payload = (if $had_bom { "\u{FEFF}" + $normalized } else { $normalized })
 
   let changed = ($payload != $probe)
-  if $changed {
-    $payload | save --raw --force $path
+
+  if $dry_run {
+    return {path: $target, would_change: $changed}
   }
-  {path: $path, ending: $ending, changed: $changed}
+
+  if $changed {
+    # Stage beside the target and swap, the same discipline as copy-verified:
+    # `save --force` truncates the real file if the write fails midway.
+    let staged = $"($target).tmp"
+    let aside = $"($target).old"
+    $payload | save --raw --force $staged
+    if not ($staged | path exists) {
+      error make { msg: $"could not write ($staged)" }
+    }
+
+    rm -f $aside
+    mv $target $aside
+    mv $staged $target
+    if not ($target | path exists) {
+      error make { msg: $"normalize did not land: ($target) (staged at ($staged), previous at ($aside))" }
+    }
+    rm -f $aside
+
+    let wanted = ($payload | encode utf-8 | bytes length)
+    let landed = ((ls $target | get 0.size) | into int)
+    if $landed != $wanted {
+      error make { msg: $"normalize truncated: ($target) is ($landed) bytes, expected ($wanted)" }
+    }
+  }
+  {path: $target, ending: $ending, changed: $changed}
 }
 
 # Collapse runs of whitespace to one space and trim the ends.
@@ -115,21 +149,32 @@ export def aux-text-lines [path: string, --max-kb: int = 2048] {
 
 # Copy a file to `<path>.bak`, refusing to destroy an existing backup.
 #
-# Returns `{source, backup, bytes}`. Pass --force to overwrite a previous
-# backup.
+# Returns `{source, backup, bytes}` with absolute paths. Pass --force to
+# overwrite a previous backup. `--dry-run` returns
+# `{source, backup, overwrites, bytes}` and writes nothing, so it never needs
+# --force.
 #
 # # Example
 # > aux-file-backup src/main.d
-export def aux-file-backup [path: string, --force] {
-  if not ($path | path exists) {
-    error make { msg: $"no such file: ($path)" }
+# > aux-file-backup src/main.d --dry-run
+export def aux-file-backup [path: string, --force, --dry-run] {
+  let source = ($path | path expand)
+  if not ($source | path exists) {
+    error make { msg: $"no such file: ($source)" }
   }
-  if ($path | path type) != 'file' {
-    error make { msg: $"not a file: ($path)" }
+  if ($source | path type) != 'file' {
+    error make { msg: $"not a file: ($source)" }
   }
 
-  let backup = $"($path).bak"
-  if ($backup | path exists) {
+  let backup = $"($source).bak"
+  let overwrites = ($backup | path exists)
+  let bytes = ((ls $source | get 0.size) | into int)
+
+  if $dry_run {
+    return {source: $source, backup: $backup, overwrites: $overwrites, bytes: $bytes}
+  }
+
+  if $overwrites {
     if not $force {
       error make { msg: $"backup already exists: ($backup); pass --force to overwrite" }
     }
@@ -141,6 +186,6 @@ export def aux-file-backup [path: string, --force] {
   # `cp` returns quietly when the destination refuses the write, and removing a
   # hard-linked `.bak` first would then leave no backup at all. copy-verified
   # stages the bytes, swaps them in, and checks the result.
-  let bytes = (copy-verified $path $backup)
-  {source: $path, backup: $backup, bytes: $bytes}
+  let landed = (copy-verified $source $backup)
+  {source: $source, backup: $backup, bytes: $landed}
 }

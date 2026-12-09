@@ -16,15 +16,35 @@ for target in [$file $backup] {
 # --- normalize ---
 
 "a\r\nb\r\n" | save --raw --force $file
+
+# Dry run: absolute path, no write, never needs --force.
+let dry = (aux-file-normalize $file 'lf' --dry-run)
+assert-equal $dry.path ($file | path expand) "dry run returns an absolute path"
+assert-equal $dry.would_change true "dry run predicts a change"
+assert-equal (open --raw $file) "a\r\nb\r\n" "dry run writes nothing"
+
 let to_lf = (aux-file-normalize $file 'lf')
 assert-equal $to_lf.changed true "reports a change"
+assert-equal $to_lf.path ($file | path expand) "normalize returns an absolute path"
 assert-equal (open --raw $file) "a\nb\n" "normalize to lf"
+assert-equal ($"($file).tmp" | path exists) false "staged temp removed"
+assert-equal ($"($file).old" | path exists) false "swap aside removed"
 
 let noop = (aux-file-normalize $file 'lf')
 assert-equal $noop.changed false "second pass is a no-op"
 
+# A relative input still reports an absolute path.
+let rel = ($file | path relative-to (pwd) --walk-up)
+let rel_run = (aux-file-normalize $rel 'lf')
+assert-equal $rel_run.path ($file | path expand) "relative input yields an absolute path"
+
 aux-file-normalize $file 'crlf' | ignore
 assert-equal (open --raw $file) "a\r\nb\r\n" "normalize to crlf"
+
+# A UTF-8 BOM is load-bearing and must survive the rewrite.
+"\u{FEFF}a\r\nb\r\n" | save --raw --force $file
+aux-file-normalize $file 'lf' | ignore
+assert-equal ((open --raw $file) | encode hex) "EFBBBF610A620A" "BOM preserved across normalize"
 
 # Classic-Mac line endings are normalised too.
 "a\rb\rc" | save --raw --force $file
@@ -56,10 +76,26 @@ assert-equal ((aux-text-lines $file --max-kb 0) | length) 2000 "--max-kb 0 lifts
 # --- backup ---
 
 "payload" | save --raw --force $file
+if ($backup | path exists) { rm -f $backup }
+
+let dry_backup = (aux-file-backup $file --dry-run)
+assert-equal $dry_backup.source ($file | path expand) "dry run source is absolute"
+assert-equal $dry_backup.backup ($backup | path expand) "dry run backup is absolute"
+assert-equal $dry_backup.overwrites false "dry run sees no existing backup"
+assert-equal $dry_backup.bytes 7 "dry run reports the byte count"
+assert-equal ($backup | path exists) false "dry run writes no backup"
+
 let made = (aux-file-backup $file)
-assert-equal $made.backup $backup "backup path"
+assert-equal $made.source ($file | path expand) "backup source is absolute"
+assert-equal $made.backup ($backup | path expand) "backup path is absolute"
 assert-equal $made.bytes 7 "backup byte count"
 assert-equal (open --raw $backup) "payload" "backup content"
+
+# Dry run reports the overwrite and does not need --force even though the
+# backup already exists.
+let dry_over = (aux-file-backup $file --dry-run)
+assert-equal $dry_over.overwrites true "dry run reports the overwrite"
+assert-equal (open --raw $backup) "payload" "dry run leaves the backup untouched"
 
 assert-raises { aux-file-backup $file } --match 'already exists'
 

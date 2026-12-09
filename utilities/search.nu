@@ -52,6 +52,29 @@ def split-lines [text: string] {
   | lines
 }
 
+# A file that is neither UTF-8 nor UTF-16 is either legacy 8-bit text (CP1252
+# on this platform) or genuinely binary. A NUL byte never occurs in text and
+# does occur in almost every binary format, so it is the dividing line: NUL-free
+# bytes are decoded as CP1252 and searched, anything else stays skipped.
+#
+# The decode is announced on stderr. Returning zero hits for a file that was
+# never read is indistinguishable from a real miss, which is the one outcome an
+# agent cannot detect.
+def legacy-text [path: string] {
+  let raw = (open --raw $path)
+  let text = (if ($raw | describe) == 'string' {
+      $raw
+    } else {
+      try { $raw | decode cp1252 } catch { return null }
+    })
+  # Control characters other than tab/LF/CR (and the C1 block CP1252 maps to
+  # itself) do not occur in text but are everywhere in images and archives,
+  # including the ones that happen to contain no NUL.
+  if ($text =~ '[\x00-\x08\x0B\x0C\x0E-\x1F\x7F-\x9F]') { return null }
+  print -e $"aux-grep: ($path) is not UTF-8/UTF-16; decoded as CP1252"
+  $text
+}
+
 # Regex-match one file, returning {file, line, text} records.
 def scan-file [path: string, pattern: string, max_bytes: int] {
   if $max_bytes > 0 {
@@ -59,7 +82,8 @@ def scan-file [path: string, pattern: string, max_bytes: int] {
     if $size > $max_bytes { return [] }
   }
 
-  let text = (open-text $path)
+  let decoded = (open-text $path)
+  let text = (if $decoded == null { legacy-text $path } else { $decoded })
   if $text == null { return [] }
 
   split-lines $text

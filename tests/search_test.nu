@@ -65,6 +65,24 @@ let cr = ($dir | path join 'cr.txt')
 assert-equal (aux-grep 'second cr' $cr | get 0.line) 2 "a lone CR starts a new line"
 assert-equal (aux-file-excerpt $cr --line 2 --context 0 | get 0.text) 'second cr' "excerpt numbers lone-CR lines"
 
+# A legacy-encoded source file must not vanish. One stray 0xE9 makes the file
+# invalid UTF-8; it is decoded as CP1252 and searched, and the fallback is
+# announced on stderr so an empty result can never be mistaken for a real miss.
+let cp = ($dir | path join 'cp1252.txt')
+(bytes build 0x63 0x61 0x66 0xE9 0x20 0x6E 0x6F 0x74 0x65) | save --raw --force $cp
+let cp_hit = (aux-grep 'café' $cp)
+assert-equal ($cp_hit | length) 1 "a CP1252 file is decoded, not dropped"
+assert-equal $cp_hit.0.text 'café note' "the decoded byte reaches the match"
+assert-equal (aux-grep-count 'caf' $cp) 1 "grep-count sees the legacy file too"
+
+# Genuine binary stays skipped: a NUL, or a control byte no text file carries.
+let bin_nul = ($dir | path join 'bin-nul.bin')
+(bytes build 0xFF 0xD8 0xFF 0xE0 0x10 0x00) | save --raw --force $bin_nul
+assert-equal (aux-grep-count 'caf' $bin_nul) 0 "binary with a NUL is skipped"
+let bin_ctl = ($dir | path join 'bin-ctl.bin')
+(bytes build 0x01 0x02 0xFF 0xD8 0x63 0x61 0x66) | save --raw --force $bin_ctl
+assert-equal (aux-grep-count 'caf' $bin_ctl) 0 "invalid UTF-8 with control bytes is still skipped"
+
 let big = ($dir | path join 'big.txt')
 ((1..1200 | each { 'x' } | str join) + ' alpha big') | save --raw --force $big
 assert-equal (aux-grep-count 'alpha big' $big --max-kb 1) 0 "--max-kb excludes a larger file"

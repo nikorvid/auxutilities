@@ -17,12 +17,50 @@ cp ($fixtures | path join 'pot.png') $candidate
 
 # --- accept ---
 
+# Dry run: absolute paths, reports a write, touches nothing.
+let dry = (aux-shot-accept $baseline $candidate --dry-run)
+assert-equal $dry.baseline ($baseline | path expand) "dry run baseline is absolute"
+assert-equal $dry.candidate ($candidate | path expand) "dry run candidate is absolute"
+assert-equal $dry.would_write true "different images would write"
+assert-equal (open --raw $baseline) (open --raw ($fixtures | path join 'odd.png')) "dry run left the baseline untouched"
+
 let accepted = (aux-shot-accept $baseline $candidate)
+assert-equal $accepted.baseline ($baseline | path expand) "accept returns an absolute baseline path"
+assert-equal $accepted.candidate ($candidate | path expand) "accept returns an absolute candidate path"
 assert-equal $accepted.bytes ((ls $candidate | get 0.size) | into int) "byte count reported"
 assert-equal (open --raw $baseline) (open --raw $candidate) "baseline replaced"
 
+# Now identical, so a dry run says no write.
+let settled = (aux-shot-accept $baseline $candidate --dry-run)
+assert-equal $settled.would_write false "identical baseline needs no write"
+
 assert-raises { aux-shot-accept $baseline $baseline } --match 'same file'
 assert-raises { aux-shot-accept $baseline ($dir | path join 'nope.png') } --match 'not found'
+assert-raises { aux-shot-accept ($dir + '\') $candidate } --match 'must name a file'
+
+# --- parent handling: no silent recursive mkdir ---
+
+let missing_parent = ($dir | path join 'absent' 'baseline.png')
+assert-raises { aux-shot-accept $missing_parent $candidate } --match 'destination directory does not exist'
+assert-equal (($missing_parent | path dirname) | path exists) false "refused accept created nothing"
+
+# --mkdir creates exactly one level (its parent, $dir, exists).
+let one = ($dir | path join 'made' 'baseline.png')
+let made = (aux-shot-accept $one $candidate --mkdir)
+assert-equal $made.baseline ($one | path expand) "mkdir accept returns an absolute path"
+assert-true (($one | path dirname) | path exists) "--mkdir created one level"
+assert-equal (open --raw $one) (open --raw $candidate) "--mkdir wrote the baseline"
+
+# --mkdir must not create a tree.
+let deep = ($dir | path join 'deep' 'a' 'baseline.png')
+assert-raises { aux-shot-accept $deep $candidate --mkdir } --match 'one level only'
+assert-equal (($deep | path dirname) | path exists) false "recursive --mkdir created nothing"
+
+# A dry run with --mkdir reports the plan without creating the directory.
+let planned = ($dir | path join 'planned' 'baseline.png')
+let plan = (aux-shot-accept $planned $candidate --mkdir --dry-run)
+assert-equal $plan.would_write true "dry run with --mkdir reports a write"
+assert-equal (($planned | path dirname) | path exists) false "dry run did not create the directory"
 
 # An empty candidate must never zero out the golden image. The filename does
 # not contain "empty", so `--match` cannot be satisfied by the path alone.

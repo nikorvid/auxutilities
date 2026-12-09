@@ -118,23 +118,29 @@ export def aux-asset-lint [dir?: string, --max-kb: int = 4096] {
   }
 
   let pattern = $"(glob-root $root)/**/*"
-  let files = (do -i { glob $pattern --exclude (prune-dirs) } | default []
+
+  # One cheap pass over the walk: drop files the linter ignores (empty or
+  # skipped extension) and anything under a hidden directory. Two glob
+  # exclusions cannot express this: `**/.*/**` also drops a hidden *file*,
+  # which the linter has always reported on.
+  let candidates = (do -i { glob $pattern --exclude (prune-dirs) } | default []
     | where { |p|
-        # `glob` descends into hidden directories (the old `ls` scan did not),
-        # which would lint engine caches like .godot/ or .vs/. A hidden *file*
-        # in the root is still linted, matching the previous behaviour.
-        let dirs = ((($p | path relative-to $root) | path split) | drop 1)
-        (($p | path type) == 'file') and not (($dirs | any { |c| $c | str starts-with '.' }))
+        let rel = ($p | path relative-to $root)
+        let ext = ((($rel | path parse).extension) | default '' | str lowercase)
+        (not ($ext | is-empty)) and (not ($ext in $skip_extensions)) and (not (($rel | path dirname) =~ '(^|[\\/])\.'))
       })
 
-  $files
+  # Only the survivors are stat'ed: the stat is ~0.3 ms and used to run on
+  # every file in the tree, most of which the linter skips on extension alone.
+  $candidates
   | par-each --keep-order { |path|
-      let entry = {
-        name: $path
-        size: ((ls $path | get 0.size) | into int)
-      }
       try {
-        lint-file $entry $max_kb
+        # A directory can carry an asset extension; only a real file is linted.
+        if ($path | path type) != 'file' {
+          []
+        } else {
+          lint-file {name: $path, size: ((ls $path | get 0.size) | into int)} $max_kb
+        }
       } catch { |err|
         # A file that cannot be read is a finding, not a reason to abandon the
         # rest of the tree.

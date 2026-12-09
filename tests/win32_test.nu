@@ -66,6 +66,40 @@ if not ($windows | is-empty) {
     assert-true (($click.target | columns) | is-not-empty) "click plan resolves a target"
 }
 
+# --- window-post message policy (dry runs only) ---
+
+if not ($windows | is-empty) {
+    let hwnd = ($windows | first | get hwnd)
+
+    # The default allowlist passes policy and still never sends when dry.
+    for id in [0 0x111 0x100 0x101] {
+        let plan = (aux-window-post $hwnd $id --dry-run)
+        assert-equal $plan.sent false $"msg ($id) dry run must not send"
+        assert-equal $plan.planned.policy 'default' $"msg ($id) is allowlisted"
+    }
+
+    # A state-destroying id refuses and names the message and the window.
+    assert-raises { aux-window-post $hwnd 0x10 --dry-run } --match 'refusing 0x10 \(WM_CLOSE\) .*\(pid \d+\)'
+    assert-raises { aux-window-post $hwnd 0x112 --dry-run } --match 'refusing 0x112 \(WM_SYSCOMMAND\)'
+    # --force alone is not enough: both flags are required, and still no send.
+    assert-raises { aux-window-post $hwnd 0x10 --force --dry-run } --match 'WM_CLOSE'
+    let forced = (aux-window-post $hwnd 0x10 --any-msg --force --dry-run)
+    assert-equal $forced.sent false "forced close dry run must not send"
+    assert-equal $forced.planned.policy 'force' "forced close reports its policy"
+
+    # A neutral id outside the allowlist needs --any-msg and nothing more.
+    assert-raises { aux-window-post $hwnd 0x200 --dry-run } --match 'refusing 0x200 \(unknown\)'
+    let custom = (aux-window-post $hwnd 0x200 --any-msg --dry-run)
+    assert-equal $custom.sent false "custom msg dry run must not send"
+    assert-equal $custom.planned.policy 'any-msg' "custom msg reports its policy"
+}
+
+# --- dialog index (needs no live dialog) ---
+
+assert-raises { aux-dialog-accept 999999 --index 3 } --match 'index 3 is out of range'
+assert-raises { aux-dialog-accept 999999 --index 0 } --match 'index 0 is out of range'
+assert-raises { aux-dialog-accept 999999 } --match 'no dialog found'
+
 # --- desktop gate: a real run refuses without --yes or the env opt-in ---
 
 if not ($windows | is-empty) {

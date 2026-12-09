@@ -83,24 +83,34 @@ export def aux-window-focus [hwnd: int] {
 # Post a raw Windows message to a window (WM_COMMAND 0x111, WM_KEYDOWN 0x100 ...).
 #
 # This can close a window or press a button in any app, so resolve the hwnd
-# with aux-window-list first.
+# with aux-window-list first. The default policy allows only WM_NULL (0),
+# WM_COMMAND (0x111) and WM_KEYDOWN/UP (0x100/0x101); anything else needs
+# `--any-msg`. Messages that destroy window state — WM_CLOSE (0x10),
+# WM_QUERYENDSESSION (0x11), WM_SYSCOMMAND (0x112), SC_CLOSE (0xF060) — need
+# `--any-msg --force`.
 #
 # Returns `{action, target, planned, sent}` where `target` is
-# `{hwnd, pid, title, class}` and `planned` is `{msg, w, l}`. `--dry-run`
-# validates the hwnd, resolves the target and returns `sent: false` without
-# posting. A real post needs `--yes` or `AUX_ALLOW_DESKTOP_INPUT=1`.
+# `{hwnd, pid, title, class}` and `planned` is `{msg, name, w, l, policy}` with
+# `policy` one of `default`, `any-msg`, `force`. `--dry-run` validates the hwnd
+# and the policy, then returns `sent: false` without posting. A real post needs
+# `--yes` or `AUX_ALLOW_DESKTOP_INPUT=1`.
 #
 # # Example
 # > aux-window-post 12345 0x111 1 0
+# > aux-window-post 12345 0x10 --any-msg --force --dry-run
 export def aux-window-post [
   hwnd: int
   msg: int
   w: int = 0
   l: int = 0
+  --any-msg  # allow a message outside 0/0x111/0x100/0x101
+  --force    # allow a message that can destroy window state (with --any-msg)
   --yes      # consent to message the real desktop for this call
   --dry-run  # resolve the target and return the plan without posting
 ] {
   let psargs = ['-Action' 'Post' '-Hwnd' $hwnd '-Msg' $msg '-W' $w '-L' $l]
+  let psargs = (if $any_msg { $psargs | append '-AnyMsg' } else { $psargs })
+  let psargs = (if $force { $psargs | append '-Force' } else { $psargs })
   let psargs = (if $dry_run { $psargs | append '-DryRun' } else { $psargs })
   let psargs = (if $yes { $psargs | append '-Yes' } else { $psargs })
   run-win32 $psargs | from json
@@ -139,14 +149,19 @@ export def aux-dialog-list [process_id: int] {
 # Accept the first visible modal dialog of a process (WM_COMMAND id 1).
 #
 # Returns `{action, target, planned, sent}` where `target` is
-# `{pid, hwnd, title}` and `planned` is `{button_id}`. `--dry-run` resolves the
-# dialog and returns `sent: false`; it still raises `no dialog found` when the
-# process has none. A real accept needs `--yes` or `AUX_ALLOW_DESKTOP_INPUT=1`.
+# `{pid, hwnd, title}` and `planned` is `{index, button_id, buttons}`.
+# `--index` picks one when several visible dialogs belong to the process; the
+# refusal lists them. The chosen dialog must expose a button with id 1, or the
+# accept raises naming the buttons it found. `--dry-run` resolves all of that
+# and returns `sent: false`. A real accept needs `--yes` or
+# `AUX_ALLOW_DESKTOP_INPUT=1`.
 #
 # # Example
 # > aux-dialog-accept 1234 --dry-run
-export def aux-dialog-accept [process_id: int, --yes, --dry-run] {
+# > aux-dialog-accept 1234 --index 1 --yes
+export def aux-dialog-accept [process_id: int, --index: int, --yes, --dry-run] {
   let psargs = ['-Action' 'AcceptDialog' '-ProcessId' $process_id]
+  let psargs = (if $index != null { $psargs | append '-Index' $index } else { $psargs })
   let psargs = (if $dry_run { $psargs | append '-DryRun' } else { $psargs })
   let psargs = (if $yes { $psargs | append '-Yes' } else { $psargs })
   run-win32 $psargs | from json
