@@ -75,13 +75,27 @@ assert-equal ($cp_hit | length) 1 "a CP1252 file is decoded, not dropped"
 assert-equal $cp_hit.0.text 'café note' "the decoded byte reaches the match"
 assert-equal (aux-grep-count 'caf' $cp) 1 "grep-count sees the legacy file too"
 
+# The excerpt must make the same call as grep: a file grep searches cannot be
+# "not a text file" to the excerpt, or an edit anchor is impossible to get.
+let cp_ex = (aux-file-excerpt $cp --line 1 --context 0)
+assert-equal ($cp_ex | length) 1 "an excerpt reads the CP1252 file grep reads"
+assert-equal $cp_ex.0.text 'café note' "the excerpt returns the decoded byte"
+
 # Genuine binary stays skipped: a NUL, or a control byte no text file carries.
 let bin_nul = ($dir | path join 'bin-nul.bin')
 (bytes build 0xFF 0xD8 0xFF 0xE0 0x10 0x00) | save --raw --force $bin_nul
 assert-equal (aux-grep-count 'caf' $bin_nul) 0 "binary with a NUL is skipped"
+assert-raises { aux-file-excerpt $bin_nul --line 1 } --match 'not a text file' "excerpt refuses a NUL-bearing binary too"
 let bin_ctl = ($dir | path join 'bin-ctl.bin')
 (bytes build 0x01 0x02 0xFF 0xD8 0x63 0x61 0x66) | save --raw --force $bin_ctl
 assert-equal (aux-grep-count 'caf' $bin_ctl) 0 "invalid UTF-8 with control bytes is still skipped"
+assert-raises { aux-file-excerpt $bin_ctl --line 1 } --match 'not a text file' "excerpt refuses control bytes that are not text"
+
+# A directory is not a file to excerpt: name it, do not leak the I/O error.
+let subdir = ($dir | path join 'not-a-file')
+mkdir $subdir
+assert-raises { aux-file-excerpt $subdir --line 1 } --match 'not a file'
+rm -rf $subdir
 
 let big = ($dir | path join 'big.txt')
 ((1..1200 | each { 'x' } | str join) + ' alpha big') | save --raw --force $big
@@ -137,5 +151,11 @@ assert-equal (aux-file-excerpt $big --line 1 --max-kb 0 | length) 1 "--max-kb 0 
 assert-equal (try { aux-grep 'x' ($dir | path join 'nope') ; 'no-error' } catch { 'raised' }) 'raised' "missing path raises"
 assert-equal (try { aux-file-excerpt $txt --line 99; 'no-error' } catch { 'raised' }) 'raised' "out-of-range line raises"
 assert-equal (try { aux-file-excerpt $txt; 'no-error' } catch { 'raised' }) 'raised' "no anchor raises"
+
+# An empty file is text with no line 1, not a crash: classify-text has no BOM
+# field for it.
+let empty = ($dir | path join 'empty.txt')
+'' | save --raw --force $empty
+assert-equal (try { aux-file-excerpt $empty --line 1; 'no-error' } catch { 'raised' }) 'raised' "an empty file raises the range error, not a missing column"
 
 rm -rf $dir

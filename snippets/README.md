@@ -80,8 +80,8 @@ than one snippet; the primary one is listed first.
 | `diagnostics.nu` | `02-git.nu` | `aux-deps-check`, `aux-tool-check`, `aux-semver-compare`, `aux-rust-path`, `aux-with-rust-env`, `aux-with-path` |
 | `catalogue.nu` | `01-search.nu` | `aux-catalog`, `aux-catalog-check`, `aux-find-command` |
 | `readiness.nu` | `02-git.nu` | `aux-deps-check`, `aux-semver-compare` |
-| `running-things.nu` | — no example yet (`nu examples/coverage.nu` lists it) | `aux-run`, `aux-time`, `aux-ps` |
-| `verifying-things.nu` | — no example yet (`nu examples/coverage.nu` lists it) | `aux-nu-check`, `aux-name-check`, `aux-catalog-check` |
+| `running-things.nu` | `09-tooling.nu` | `aux-run`, `aux-time`, `aux-ps` |
+| `verifying-things.nu` | `09-tooling.nu` | `aux-nu-check`, `aux-name-check`, `aux-catalog-check` |
 
 The example coverage check is `nu examples/coverage.nu`; it proves every
 catalogued command appears in at least one example. The guard below is the

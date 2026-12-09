@@ -96,6 +96,28 @@ export def open-text [path: string] {
   null
 }
 
+# Decode a file that is neither UTF-8 nor UTF-16 as CP1252, when it looks like
+# legacy 8-bit text. Returns null for genuinely binary content.
+#
+# A NUL byte never occurs in text and does occur in almost every binary format,
+# so it is the dividing line; control characters other than tab/LF/CR (and the
+# C1 block CP1252 maps to itself) are everywhere in images and archives,
+# including the ones that happen to contain no NUL.
+#
+# The caller announces the fallback: returning nothing for a file that was
+# never read is indistinguishable from a real miss. Shared so aux-grep and
+# aux-file-excerpt cannot drift on which legacy files they accept.
+export def decode-legacy [path: string] {
+  let raw = (open --raw $path)
+  let text = (if ($raw | describe) == 'string' {
+      $raw
+    } else {
+      try { $raw | decode cp1252 } catch { return null }
+    })
+  if ($text =~ '[\x00-\x08\x0B\x0C\x0E-\x1F\x7F-\x9F]') { return null }
+  $text
+}
+
 # Copy a file, raising when the write does not land.
 #
 # `cp` returns without raising when the destination refuses the write (a
@@ -110,10 +132,26 @@ export def copy-verified [source: string, dest: string] {
 
   let wanted = ((ls $source | get 0.size) | into int)
   let bytes = (open --raw $source)
+
+  swap-verified $dest $wanted 'copy' { |staged| $bytes | save --raw --force $staged }
+}
+
+# Stage `dest` beside itself, swap it in, and verify the byte count.
+#
+# `write` receives the staging path and must create it; `wanted` is the byte
+# count the finished file must have; `label` names the operation in errors.
+# Returns the landed byte count. The old file is moved aside rather than
+# deleted, so a failed swap leaves both copies recoverable.
+#
+# Shared by copy-verified (which stages source bytes) and aux-file-normalize
+# (which stages a transformed string): the failure being guarded against is the
+# same — a `save --force` that truncates or is refused — even though the source
+# of the bytes differs.
+export def swap-verified [dest: string, wanted: int, label: string, write: closure] {
   let staged = $"($dest).tmp"
   let aside = $"($dest).old"
 
-  $bytes | save --raw --force $staged
+  do $write $staged
   if not ($staged | path exists) {
     error make { msg: $"could not write ($staged)" }
   }
@@ -126,13 +164,13 @@ export def copy-verified [source: string, dest: string] {
   }
   mv $staged $dest
   if not ($dest | path exists) {
-    error make { msg: $"copy did not land: ($dest) (staged at ($staged), previous at ($aside))" }
+    error make { msg: $"($label) did not land: ($dest) (staged at ($staged), previous at ($aside))" }
   }
   rm -f $aside
 
   let landed = ((ls $dest | get 0.size) | into int)
   if $landed != $wanted {
-    error make { msg: $"copy truncated: ($dest) is ($landed) bytes, expected ($wanted)" }
+    error make { msg: $"($label) truncated: ($dest) is ($landed) bytes, expected ($wanted)" }
   }
   $landed
 }

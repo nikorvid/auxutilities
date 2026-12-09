@@ -61,9 +61,11 @@ export def aux-run [
   # Preflight the program: spawning a missing executable is reported by
   # Nushell as an engine error that a background job cannot deliver, so the
   # caller would see a timeout instead of "not found". `which` honours the
-  # child's PATH, so an override is checked against the environment the child
-  # will actually get.
+  # child's PATH and runs in the child's cwd, so a relative program
+  # (`.\hi.exe` with `--cwd $dir`) is resolved where the child will run, not
+  # where the caller happens to be.
   let found = (do {
+      cd $target
       with-env $envs { which $prog }
     } | where type == 'external')
   if ($found | is-empty) {
@@ -89,8 +91,12 @@ export def aux-run [
 
   let limit = ($timeout * 1sec)
   let tag = (random int)
+  # Send the result to *this* job, not to the root thread: aux-run may itself be
+  # called from inside `job spawn`, and `job recv` there reads that job's
+  # mailbox. `job id` is 0 in the main thread.
+  let caller = (job id)
   let job_id = (job spawn --auto-kill {
-      capture $prog $args $target $stdin $envs | job send 0 --tag $tag
+      capture $prog $args $target $stdin $envs | job send $caller --tag $tag
     })
 
   let received = (try {
@@ -101,7 +107,9 @@ export def aux-run [
   let elapsed = (elapsed-ms $started)
 
   if $received.timed_out {
-    job kill $job_id
+    # The child can finish between the recv deadline and this kill, and killing
+    # a job that already ended raises; a timeout must still return a record.
+    try { job kill $job_id } catch { }
     return {
       command: $cmd
       cwd: $target

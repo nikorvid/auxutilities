@@ -18,7 +18,7 @@ def run-win32 [args: list<any>, --extra-env: record = {}] {
       ^$exe -NoProfile -ExecutionPolicy Bypass -File $win32_ps1 ...$args | complete
     })
   if $result.exit_code != 0 {
-    let why = (($result.stderr | default '') | str trim | lines | first)
+    let why = (($result.stderr | default '') | str trim | lines | first | default null)
     error make {
       msg: (if $why == null { $"win32 helper exited ($result.exit_code)" } else { $why })
     }

@@ -20,11 +20,27 @@ keeps working. `degrade` means a fallback path still works.
 | Tool | Capability | Commands that need it | When it is missing |
 | --- | --- | --- | --- |
 | `git` | `git` | `aux-git-root`, `aux-git-branch`, `aux-git-changed`, `aux-git-log` | `raise` - those four fail with Nushell's "External command failed" |
-| `powershell` / `pwsh` | `process`, `win32` | `aux-window-screenshot`, `aux-menu-click`, `aux-window-list`, `aux-window-focus`, `aux-window-post`, `aux-mouse-click`, `aux-dialog-list`, `aux-dialog-accept`, and `aux-process-find --cmdline` | `raise`; `degrade` for `aux-process-find` without `--cmdline`, which uses the native `ps` table and never calls PowerShell |
+| `powershell` / `pwsh` | `process`, `win32` | `aux-window-screenshot`, `aux-menu-click`, `aux-window-list`, `aux-window-focus`, `aux-window-post`, `aux-mouse-click`, `aux-dialog-list`, `aux-dialog-accept`, `aux-ps`, and `aux-process-find --cmdline` | `raise`; `degrade` for `aux-process-find` without `--cmdline`, which uses the native `ps` table and never calls PowerShell |
 | `netstat.exe` | `port` | `aux-port-check`, `aux-wait-for-port` | `raise` - never reports a port free when the tool itself failed |
 | `taskkill.exe` | `process` | `aux-process-stop-name` (real stop only), `aux-process-stop-tree` (real stop only) | `raise` on a real stop; `degrade` for `--dry-run` and `aux-process-find`, `aux-process-children`, `aux-process-tree`, `aux-webview-children`, which are native |
 | `magick` (ImageMagick) | `screenshot` | `aux-shot-diff` | `raise` with an install hint; `degrade` for `aux-shot-accept`, which never calls it |
-| none | `native` | `aux-grep`, `aux-grep-count`, `aux-file-excerpt`, `aux-file-normalize`, `aux-text-*`, `aux-file-backup`, `aux-log-*`, `aux-catalog*`, `aux-find-command`, `aux-asset-lint`, `aux-project-root`, `aux-tool-check`, `aux-deps-check`, `aux-semver-compare`, `aux-shot-accept`, the `aux-with-*`/`aux-rust-path` helpers and `aux-hello` | row only - no external tool is involved |
+| none | `native` | `aux-grep`, `aux-grep-count`, `aux-file-excerpt`, `aux-file-normalize`, `aux-text-*`, `aux-file-backup`, `aux-log-*`, `aux-catalog*`, `aux-find-command`, `aux-asset-lint`, `aux-project-root`, `aux-tool-check`, `aux-deps-check`, `aux-semver-compare`, `aux-shot-accept`, the `aux-with-*`/`aux-rust-path` helpers, the tooling lane below and `aux-hello` | row only - no external tool is involved |
+
+### Needs no external tool
+
+The tooling lane added later also needs no entry in the report: it spawns
+`$nu.current-exe`, never a PATH lookup.
+
+| Command | What it spawns |
+| --- | --- |
+| `aux-run` | an argv program; no shell, no PATH assumption beyond the program named |
+| `aux-time` | nothing - it times a closure in-process |
+| `aux-nu-check` | `$nu.current-exe --no-config-file --ide-check` |
+| `aux-name-check` | nothing - it reads files and `INDEX.md` |
+| `aux-doc-samples` | `$nu.current-exe --no-config-file -c` per fenced block, through `aux-run` |
+
+They still need the Nushell floor above; a host without `nu` cannot run the
+library at all.
 
 "Core" means required for the library to promise its behaviour on that OS:
 `git` everywhere; PowerShell, netstat and taskkill on Windows. ImageMagick is
@@ -39,7 +55,7 @@ selected capabilities:
 | Capability | Tool(s) | Commands it covers |
 | --- | --- | --- |
 | `git` | `git` | the four `aux-git-*` helpers |
-| `process` | PowerShell, `taskkill.exe` | process lookup (command line), stop, tree, webview count |
+| `process` | PowerShell, `taskkill.exe` | process lookup (command line), PowerShell script run (`aux-ps`), stop, tree, webview count |
 | `port` | `netstat.exe` | `aux-port-check`, `aux-wait-for-port` |
 | `win32` | PowerShell | window list/focus/post, menu click, mouse click, dialogs, window screenshot |
 | `screenshot` | `magick` | `aux-shot-diff`, `aux-shot-accept` |

@@ -32,7 +32,7 @@ const intents = {
   'is the port up': [aux-port-check aux-wait-for-port]
   # Code navigation: where is X used / defined
   callers: [aux-grep aux-file-excerpt]
-  references: [aux-grep aux-file-excerpt]
+  references: [aux-grep aux-file-excerpt aux-name-check]
   reference: [aux-grep aux-file-excerpt]
   usages: [aux-grep aux-file-excerpt]
   'where-used': [aux-grep aux-file-excerpt]
@@ -57,7 +57,7 @@ const intents = {
   tool: [aux-tool-check aux-deps-check]
   tools: [aux-tool-check aux-deps-check]
   version: [aux-semver-compare aux-deps-check]
-  nu: [aux-deps-check aux-semver-compare]
+  nu: [aux-deps-check aux-semver-compare aux-nu-check]
   secret: [aux-grep aux-file-excerpt]
   secrets: [aux-grep aux-file-excerpt]
   env: [aux-with-path aux-with-rust-env aux-rust-path]
@@ -85,11 +85,34 @@ const intents = {
   errors: [aux-log-errors aux-log-parse]
   asset: [aux-asset-lint]
   assets: [aux-asset-lint]
-  lint: [aux-asset-lint]
+  lint: [aux-nu-check aux-asset-lint]
   # Catalogue itself
   catalog: [aux-catalog aux-find-command aux-catalog-check]
   index: [aux-catalog aux-catalog-check]
   'port check': [aux-port-check]
+  # Running things: execute a program, time it, drive PowerShell
+  run: [aux-run]
+  exec: [aux-run]
+  execute: [aux-run]
+  invoke: [aux-run]
+  spawn: [aux-run]
+  subprocess: [aux-run]
+  timing: [aux-time]
+  benchmark: [aux-time]
+  stopwatch: [aux-time]
+  powershell: [aux-ps]
+  pwsh: [aux-ps]
+  ps1: [aux-ps]
+  # Checking things: syntax, stale names, catalogue drift, doc samples
+  syntax: [aux-nu-check]
+  parse: [aux-nu-check]
+  stale: [aux-name-check]
+  rename: [aux-name-check]
+  docs: [aux-doc-samples]
+  documentation: [aux-doc-samples]
+  markdown: [aux-doc-samples]
+  samples: [aux-doc-samples]
+  fences: [aux-doc-samples]
 }
 
 # Parse the command table into records.
@@ -179,7 +202,11 @@ export def aux-find-command [pattern: string] {
 
   let intent_names = (intent-names $needle)
   if not ($intent_names | is-empty) {
-    let intent_rows = ($rows | where { |row| $row.command in $intent_names })
+    # Keep the map's order: `run` must put aux-run first, not whichever row
+    # INDEX.md happens to list first.
+    let intent_rows = ($intent_names | each { |name|
+        $rows | where { |row| $row.command == $name }
+      } | flatten)
     # Fall through when the map only names commands that no longer exist.
     if not ($intent_rows | is-empty) { return $intent_rows }
   }

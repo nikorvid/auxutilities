@@ -345,26 +345,38 @@ function Refuse([string]$message) {
     exit 1
 }
 
+# The top-level failure path: reduce any terminating error to its first line,
+# because the caller reads one stderr line and PowerShell's block buries it.
+function Fail([string]$message) {
+    $first = (($message -split "\r?\n")[0]).Trim()
+    if (-not $first) { $first = 'unknown error' }
+    [Console]::Error.WriteLine($first)
+    exit 1
+}
+
 # The message policy for aux-window-post. Anything outside the default set needs
 # --any-msg; anything that can destroy window state needs --any-msg and --force.
+# Keys are [int64]: message ids are uint32, and a [int] key would neither hold
+# 0x80000000..0xFFFFFFFF nor compare equal to a [int64] lookup for small ids.
 $script:msg_names = @{
-    0x0    = 'WM_NULL'
-    0x10   = 'WM_CLOSE'
-    0x11   = 'WM_QUERYENDSESSION'
-    0x100  = 'WM_KEYDOWN'
-    0x101  = 'WM_KEYUP'
-    0x111  = 'WM_COMMAND'
-    0x112  = 'WM_SYSCOMMAND'
-    0xF060 = 'SC_CLOSE'
+    [int64]0x0    = 'WM_NULL'
+    [int64]0x10   = 'WM_CLOSE'
+    [int64]0x11   = 'WM_QUERYENDSESSION'
+    [int64]0x100  = 'WM_KEYDOWN'
+    [int64]0x101  = 'WM_KEYUP'
+    [int64]0x111  = 'WM_COMMAND'
+    [int64]0x112  = 'WM_SYSCOMMAND'
+    [int64]0xF060 = 'SC_CLOSE'
 }
 $script:msg_default = @(0x0, 0x111, 0x100, 0x101)
 $script:msg_destructive = @(0x10, 0x11, 0x112, 0xF060)
 
 function Get-MessagePolicy([int64]$id) {
-    # Hashtable keys are [int]; a [long] lookup misses on type equality.
-    $key = [int]$id
+    # Normalise as uint32 before lookup, so 0x80000000..0xFFFFFFFF are valid
+    # ids rather than an [int] cast error.
+    $key = [int64]($id -band [int64]0xFFFFFFFF)
     $name = if ($script:msg_names.ContainsKey($key)) { $script:msg_names[$key] } else { 'unknown' }
-    [ordered]@{ id = $id; name = $name; hex = ('0x{0:X}' -f $id) }
+    [ordered]@{ id = $key; name = $name; hex = ('0x{0:X}' -f $key) }
 }
 
 # Buttons a dialog actually exposes, visible ones only, so a refusal can name
@@ -395,199 +407,205 @@ function Format-DialogList($dialogs) {
     (0..($dialogs.Count - 1) | ForEach-Object { "$($_): '$($dialogs[$_].title)'" }) -join ', '
 }
 
-switch ($Action) {
-    'Screenshot' {
-        $h = As-Hwnd $Hwnd
-        if (-not $Path) { throw 'no output path' }
-        if (Test-Path -LiteralPath $Path -PathType Container) { throw "output path is a directory: $Path" }
-        if (-not [AuWin32]::IsWindow($h)) { throw "no such window: $Hwnd" }
-        if ([AuWin32]::IsIconic($h)) { throw "window is minimised: $Hwnd" }
+try {
+    switch ($Action) {
+        'Screenshot' {
+            $h = As-Hwnd $Hwnd
+            if (-not $Path) { throw 'no output path' }
+            if (Test-Path -LiteralPath $Path -PathType Container) { throw "output path is a directory: $Path" }
+            if (-not [AuWin32]::IsWindow($h)) { throw "no such window: $Hwnd" }
+            if ([AuWin32]::IsIconic($h)) { throw "window is minimised: $Hwnd" }
 
-        $rect = New-Object AuWin32+RECT
-        $size = [Runtime.InteropServices.Marshal]::SizeOf($rect)
-        $hr = [AuWin32]::DwmGetWindowAttribute($h, 9, [ref]$rect, $size)
-        if ($hr -ne 0) { throw "DwmGetWindowAttribute failed: $hr" }
-        $width = $rect.Right - $rect.Left
-        $height = $rect.Bottom - $rect.Top
-        if ($width -le 0 -or $height -le 0) { throw 'invalid window bounds' }
+            $rect = New-Object AuWin32+RECT
+            $size = [Runtime.InteropServices.Marshal]::SizeOf($rect)
+            $hr = [AuWin32]::DwmGetWindowAttribute($h, 9, [ref]$rect, $size)
+            if ($hr -ne 0) { throw "DwmGetWindowAttribute failed: $hr" }
+            $width = $rect.Right - $rect.Left
+            $height = $rect.Bottom - $rect.Top
+            if ($width -le 0 -or $height -le 0) { throw 'invalid window bounds' }
 
-        $bitmap = New-Object System.Drawing.Bitmap $width, $height
-        $temp = "$Path.$PID.tmp"
-        try {
-            $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+            $bitmap = New-Object System.Drawing.Bitmap $width, $height
+            $temp = "$Path.$PID.tmp"
             try {
-                $graphics.CopyFromScreen($rect.Left, $rect.Top, 0, 0, (New-Object System.Drawing.Size $width, $height))
-            } finally { $graphics.Dispose() }
-            # Save beside the target and rename, so an existing screenshot is
-            # never truncated before the new one exists.
-            $bitmap.Save($temp, [System.Drawing.Imaging.ImageFormat]::Png)
-        } finally {
-            $bitmap.Dispose()
-        }
+                $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+                try {
+                    $graphics.CopyFromScreen($rect.Left, $rect.Top, 0, 0, (New-Object System.Drawing.Size $width, $height))
+                } finally { $graphics.Dispose() }
+                # Save beside the target and rename, so an existing screenshot is
+                # never truncated before the new one exists.
+                $bitmap.Save($temp, [System.Drawing.Imaging.ImageFormat]::Png)
+            } finally {
+                $bitmap.Dispose()
+            }
 
-        if (-not (Test-Path -LiteralPath $temp)) { throw "screenshot was not written: $temp" }
-        try {
-            Move-Item -LiteralPath $temp -Destination $Path -Force
-        } catch {
-            # Never leave a multi-megabyte .tmp behind for the next lint run.
-            Remove-Item -LiteralPath $temp -Force -ErrorAction SilentlyContinue
-            throw
+            if (-not (Test-Path -LiteralPath $temp)) { throw "screenshot was not written: $temp" }
+            try {
+                Move-Item -LiteralPath $temp -Destination $Path -Force
+            } catch {
+                # Never leave a multi-megabyte .tmp behind for the next lint run.
+                Remove-Item -LiteralPath $temp -Force -ErrorAction SilentlyContinue
+                throw
+            }
+            if (-not (Test-Path -LiteralPath $Path)) { throw "screenshot was not written: $Path" }
+            Write-Output 'OK'
         }
-        if (-not (Test-Path -LiteralPath $Path)) { throw "screenshot was not written: $Path" }
-        Write-Output 'OK'
-    }
-    'MenuClick' {
-        $h = As-Hwnd $Hwnd
-        if (-not [AuWin32]::IsWindow($h)) { throw "no such window: $Hwnd" }
-        $target = Get-WindowInfo $h
+        'MenuClick' {
+            $h = As-Hwnd $Hwnd
+            if (-not [AuWin32]::IsWindow($h)) { throw "no such window: $Hwnd" }
+            $target = Get-WindowInfo $h
 
-        # The window is the target, so it is validated above; the gate sits
-        # before any menu work so a refusal never depends on the item existing.
-        if ($DryRun) {
+            # The window is the target, so it is validated above; the gate sits
+            # before any menu work so a refusal never depends on the item existing.
+            if ($DryRun) {
+                $menu = [AuWin32]::GetMenu($h)
+                if ($menu -eq [IntPtr]::Zero) { throw 'window has no menu' }
+                $item = (Resolve-MenuItem $menu $Item)
+                $planned = [ordered]@{ path = $Item; item_id = $item.item_id; text = $item.text }
+                Write-Plan 'menu-click' $target $planned $false
+                break
+            }
+
+            Assert-DesktopAllowed 'menu-click' "click menu item '$Item' on $(Format-Target $target)"
+
             $menu = [AuWin32]::GetMenu($h)
             if ($menu -eq [IntPtr]::Zero) { throw 'window has no menu' }
             $item = (Resolve-MenuItem $menu $Item)
             $planned = [ordered]@{ path = $Item; item_id = $item.item_id; text = $item.text }
-            Write-Plan 'menu-click' $target $planned $false
-            break
-        }
-
-        Assert-DesktopAllowed 'menu-click' "click menu item '$Item' on $(Format-Target $target)"
-
-        $menu = [AuWin32]::GetMenu($h)
-        if ($menu -eq [IntPtr]::Zero) { throw 'window has no menu' }
-        $item = (Resolve-MenuItem $menu $Item)
-        $planned = [ordered]@{ path = $Item; item_id = $item.item_id; text = $item.text }
-        if (-not [AuWin32]::PostMessage($h, 0x111, [IntPtr]$item.item_id, [IntPtr]::Zero)) {
-            throw "PostMessage rejected for '$($item.text)'"
-        }
-        Write-Plan 'menu-click' $target $planned $true
-    }
-    'Dialogs' {
-        $dialogs = @(Get-Dialogs $ProcessId)
-        if ($dialogs.Count -eq 0) { Write-Output '[]' }
-        else { Write-Output (ConvertTo-AsciiJson (ConvertTo-Json -InputObject $dialogs -Compress)) }
-    }
-    'AcceptDialog' {
-        $dialogs = @(Get-Dialogs $ProcessId)
-
-        if ($Index -ge 0) {
-            if ($Index -ge $dialogs.Count) {
-                Refuse "aux-dialog-accept: index $Index is out of range; $(@($dialogs).Count) visible dialogs$(if ($dialogs.Count -gt 0) { " ($(Format-DialogList $dialogs))" })"
+            if (-not [AuWin32]::PostMessage($h, 0x111, [IntPtr]$item.item_id, [IntPtr]::Zero)) {
+                throw "PostMessage rejected for '$($item.text)'"
             }
-            $chosen = $Index
+            Write-Plan 'menu-click' $target $planned $true
         }
-        else {
-            if ($dialogs.Count -eq 0) { throw 'no dialog found' }
-            if ($dialogs.Count -gt 1) {
-                Refuse "aux-dialog-accept: refusing: $($dialogs.Count) visible dialogs for pid $($ProcessId); pass --index to choose ($(Format-DialogList $dialogs))"
+        'Dialogs' {
+            $dialogs = @(Get-Dialogs $ProcessId)
+            if ($dialogs.Count -eq 0) { Write-Output '[]' }
+            else { Write-Output (ConvertTo-AsciiJson (ConvertTo-Json -InputObject $dialogs -Compress)) }
+        }
+        'AcceptDialog' {
+            $dialogs = @(Get-Dialogs $ProcessId)
+
+            if ($Index -ge 0) {
+                if ($Index -ge $dialogs.Count) {
+                    Refuse "aux-dialog-accept: index $Index is out of range; $(@($dialogs).Count) visible dialogs$(if ($dialogs.Count -gt 0) { " ($(Format-DialogList $dialogs))" })"
+                }
+                $chosen = $Index
             }
-            $chosen = 0
-        }
+            else {
+                if ($dialogs.Count -eq 0) { throw 'no dialog found' }
+                if ($dialogs.Count -gt 1) {
+                    Refuse "aux-dialog-accept: refusing: $($dialogs.Count) visible dialogs for pid $($ProcessId); pass --index to choose ($(Format-DialogList $dialogs))"
+                }
+                $chosen = 0
+            }
 
-        $hwnd = [IntPtr][int64]$dialogs[$chosen].hwnd
-        if (-not [AuWin32]::IsWindow($hwnd)) {
-            throw 'dialog disappeared before it could be accepted'
-        }
-        $target = [ordered]@{ pid = $ProcessId; hwnd = [int64]$hwnd; title = $dialogs[$chosen].title }
+            $hwnd = [IntPtr][int64]$dialogs[$chosen].hwnd
+            if (-not [AuWin32]::IsWindow($hwnd)) {
+                throw 'dialog disappeared before it could be accepted'
+            }
+            $target = [ordered]@{ pid = $ProcessId; hwnd = [int64]$hwnd; title = $dialogs[$chosen].title }
 
-        # WM_COMMAND id 1 only means "accept" when the dialog actually has it.
-        $buttons = @(Get-DialogButtons $hwnd)
-        if (-not ($buttons | Where-Object { $_.id -eq 1 })) {
-            $found = if ($buttons.Count -eq 0) { 'none' } else { ($buttons | ForEach-Object { "$($_.id): '$($_.text)'" }) -join ', ' }
-            Refuse "aux-dialog-accept: dialog '$($dialogs[$chosen].title)' has no button id 1 (buttons: $found)"
-        }
+            # WM_COMMAND id 1 only means "accept" when the dialog actually has it.
+            $buttons = @(Get-DialogButtons $hwnd)
+            if (-not ($buttons | Where-Object { $_.id -eq 1 })) {
+                $found = if ($buttons.Count -eq 0) { 'none' } else { ($buttons | ForEach-Object { "$($_.id): '$($_.text)'" }) -join ', ' }
+                Refuse "aux-dialog-accept: dialog '$($dialogs[$chosen].title)' has no button id 1 (buttons: $found)"
+            }
 
-        $planned = [ordered]@{ index = $chosen; button_id = 1; buttons = $buttons }
-        if ($DryRun) { Write-Plan 'dialog-accept' $target $planned $false; break }
-        Assert-DesktopAllowed 'dialog-accept' "accept dialog $(Format-Target $target)"
-        if (-not [AuWin32]::PostMessage($hwnd, 0x111, [IntPtr]1, [IntPtr]::Zero)) {
-            throw 'PostMessage rejected for the dialog'
+            $planned = [ordered]@{ index = $chosen; button_id = 1; buttons = $buttons }
+            if ($DryRun) { Write-Plan 'dialog-accept' $target $planned $false; break }
+            Assert-DesktopAllowed 'dialog-accept' "accept dialog $(Format-Target $target)"
+            if (-not [AuWin32]::PostMessage($hwnd, 0x111, [IntPtr]1, [IntPtr]::Zero)) {
+                throw 'PostMessage rejected for the dialog'
+            }
+            Write-Plan 'dialog-accept' $target $planned $true
         }
-        Write-Plan 'dialog-accept' $target $planned $true
-    }
-    'Windows' {
-        $windows = @(Get-Windows -ownerPid $ProcessId -wantAll $All.IsPresent)
-        if ($windows.Count -eq 0) { Write-Output '[]' }
-        else { Write-Output (ConvertTo-AsciiJson (ConvertTo-Json -InputObject $windows -Compress)) }
-    }
-    'Focus' {
-        $h = As-Hwnd $Hwnd
-        if (-not [AuWin32]::IsWindow($h)) { throw "no such window: $Hwnd" }
-        if ([AuWin32]::IsIconic($h)) { [void][AuWin32]::ShowWindow($h, 9) }
+        'Windows' {
+            $windows = @(Get-Windows -ownerPid $ProcessId -wantAll $All.IsPresent)
+            if ($windows.Count -eq 0) { Write-Output '[]' }
+            else { Write-Output (ConvertTo-AsciiJson (ConvertTo-Json -InputObject $windows -Compress)) }
+        }
+        'Focus' {
+            $h = As-Hwnd $Hwnd
+            if (-not [AuWin32]::IsWindow($h)) { throw "no such window: $Hwnd" }
+            if ([AuWin32]::IsIconic($h)) { [void][AuWin32]::ShowWindow($h, 9) }
 
-        $fg = [AuWin32]::SetForegroundWindow($h)
-        if (-not $fg) {
-            # Foreground lock: tap ALT first, the usual workaround.
-            [AuWin32]::keybd_event(0x12, 0, 0, [UIntPtr]::Zero)
-            [AuWin32]::keybd_event(0x12, 0, 2, [UIntPtr]::Zero)
             $fg = [AuWin32]::SetForegroundWindow($h)
-        }
-
-        $raised = $false
-        if (-not $fg) {
-            # Still refused: at least lift it to the top of the z-order.
-            $raised = [AuWin32]::SetWindowPos($h, [IntPtr]::Zero, 0, 0, 0, 0, 0x0001 -bor 0x0002)
-            $fg = [AuWin32]::GetForegroundWindow() -eq $h
-        }
-
-        if ($fg) { Write-Output 'OK' }
-        elseif ($raised) { Write-Output 'RAISED' }
-        else { throw "could not raise window $Hwnd" }
-    }
-    'Post' {
-        $h = As-Hwnd $Hwnd
-        if (-not [AuWin32]::IsWindow($h)) { throw "no such window: $Hwnd" }
-
-        $target = Get-WindowInfo $h
-        $info = Get-MessagePolicy ([int64]$Msg)
-        $policy = 'default'
-        if ($script:msg_destructive -contains $info.id) {
-            if (-not ($AnyMsg -and $Force)) {
-                Refuse "aux-window-post: refusing $($info.hex) ($($info.name)) to $(Format-Target $target); it can destroy window state, so pass --any-msg --force, or --dry-run to inspect"
+            if (-not $fg) {
+                # Foreground lock: tap ALT first, the usual workaround.
+                [AuWin32]::keybd_event(0x12, 0, 0, [UIntPtr]::Zero)
+                [AuWin32]::keybd_event(0x12, 0, 2, [UIntPtr]::Zero)
+                $fg = [AuWin32]::SetForegroundWindow($h)
             }
-            $policy = 'force'
-        }
-        elseif ($script:msg_default -notcontains $info.id) {
-            if (-not $AnyMsg) {
-                Refuse "aux-window-post: refusing $($info.hex) ($($info.name)) to $(Format-Target $target); pass --any-msg to allow it, or --dry-run to inspect"
+
+            $raised = $false
+            if (-not $fg) {
+                # Still refused: at least lift it to the top of the z-order.
+                $raised = [AuWin32]::SetWindowPos($h, [IntPtr]::Zero, 0, 0, 0, 0, 0x0001 -bor 0x0002)
+                $fg = [AuWin32]::GetForegroundWindow() -eq $h
             }
-            $policy = 'any-msg'
-        }
 
-        $planned = [ordered]@{
-            msg    = $info.id
-            name   = $info.name
-            w      = [int64]$W
-            l      = [int64]$L
-            policy = $policy
+            if ($fg) { Write-Output 'OK' }
+            elseif ($raised) { Write-Output 'RAISED' }
+            else { throw "could not raise window $Hwnd" }
         }
-        if ($DryRun) { Write-Plan 'window-post' $target $planned $false; break }
-        Assert-DesktopAllowed 'window-post' "post $($info.hex) to $(Format-Target $target)"
-        if (-not [AuWin32]::PostMessage($h, [uint32]$Msg, [IntPtr]$W, [IntPtr]$L)) {
-            throw "PostMessage failed for msg $Msg"
+        'Post' {
+            $h = As-Hwnd $Hwnd
+            if (-not [AuWin32]::IsWindow($h)) { throw "no such window: $Hwnd" }
+
+            $target = Get-WindowInfo $h
+            $info = Get-MessagePolicy ([int64]$Msg)
+            $policy = 'default'
+            if ($script:msg_destructive -contains $info.id) {
+                if (-not ($AnyMsg -and $Force)) {
+                    Refuse "aux-window-post: refusing $($info.hex) ($($info.name)) to $(Format-Target $target); it can destroy window state, so pass --any-msg --force, or --dry-run to inspect"
+                }
+                $policy = 'force'
+            }
+            elseif ($script:msg_default -notcontains $info.id) {
+                if (-not $AnyMsg) {
+                    Refuse "aux-window-post: refusing $($info.hex) ($($info.name)) to $(Format-Target $target); pass --any-msg to allow it, or --dry-run to inspect"
+                }
+                $policy = 'any-msg'
+            }
+
+            $planned = [ordered]@{
+                msg    = $info.id
+                name   = $info.name
+                w      = [int64]$W
+                l      = [int64]$L
+                policy = $policy
+            }
+            if ($DryRun) { Write-Plan 'window-post' $target $planned $false; break }
+            Assert-DesktopAllowed 'window-post' "post $($info.hex) to $(Format-Target $target)"
+            if (-not [AuWin32]::PostMessage($h, [uint32]$Msg, [IntPtr]$W, [IntPtr]$L)) {
+                throw "PostMessage failed for msg $Msg"
+            }
+            Write-Plan 'window-post' $target $planned $true
         }
-        Write-Plan 'window-post' $target $planned $true
+        'MouseClick' {
+            $down = 0; $up = 0
+            switch ($Button.ToLower()) {
+                'left' { $down = 0x0002; $up = 0x0004 }
+                'right' { $down = 0x0008; $up = 0x0010 }
+                'middle' { $down = 0x0020; $up = 0x0040 }
+                default { throw "unknown button: $Button (use left, right or middle)" }
+            }
+
+            $target = Get-WindowInfo (Get-PointWindow $X $Y)
+            $planned = [ordered]@{ x = $X; y = $Y; button = $Button.ToLower() }
+            if ($DryRun) { Write-Plan 'mouse-click' $target $planned $false; break }
+            Assert-DesktopAllowed 'mouse-click' "click ($X,$Y) $($Button.ToLower()) on $(Format-Target $target)"
+
+            # Negative coordinates are valid: a monitor can sit left of or above
+            # the primary one.
+            if (-not [AuWin32]::SetCursorPos($X, $Y)) { throw "SetCursorPos failed: $X,$Y" }
+            [AuWin32]::mouse_event($down, 0, 0, 0, [UIntPtr]::Zero)
+            [AuWin32]::mouse_event($up, 0, 0, 0, [UIntPtr]::Zero)
+            Write-Plan 'mouse-click' $target $planned $true
+        }
     }
-    'MouseClick' {
-        $down = 0; $up = 0
-        switch ($Button.ToLower()) {
-            'left' { $down = 0x0002; $up = 0x0004 }
-            'right' { $down = 0x0008; $up = 0x0010 }
-            'middle' { $down = 0x0020; $up = 0x0040 }
-            default { throw "unknown button: $Button (use left, right or middle)" }
-        }
 
-        $target = Get-WindowInfo (Get-PointWindow $X $Y)
-        $planned = [ordered]@{ x = $X; y = $Y; button = $Button.ToLower() }
-        if ($DryRun) { Write-Plan 'mouse-click' $target $planned $false; break }
-        Assert-DesktopAllowed 'mouse-click' "click ($X,$Y) $($Button.ToLower()) on $(Format-Target $target)"
-
-        # Negative coordinates are valid: a monitor can sit left of or above
-        # the primary one.
-        if (-not [AuWin32]::SetCursorPos($X, $Y)) { throw "SetCursorPos failed: $X,$Y" }
-        [AuWin32]::mouse_event($down, 0, 0, 0, [UIntPtr]::Zero)
-        [AuWin32]::mouse_event($up, 0, 0, 0, [UIntPtr]::Zero)
-        Write-Plan 'mouse-click' $target $planned $true
-    }
+}
+catch {
+    Fail "$($_.Exception.Message)"
 }

@@ -2,9 +2,11 @@
 #
 # `tests/invariants_test.nu` used to inline a name-only signature comparison.
 # This module is the real check: full kind/type/optionality/default comparison,
-# a documented/loaded bijection, complete rows, and duplicate exports.
+# a documented/loaded bijection, complete rows, duplicate exports, and a
+# verified module column (the file must exist and declare the command).
 
 use catalog.nu [aux-catalog]
+use internal.nu [glob-root]
 
 const utils_dir = (path self | path dirname)
 
@@ -89,9 +91,18 @@ def split-top [text: string] {
   mut parts: list<string> = []
   mut current = ''
   mut depth = 0
-  mut quoted = false
+  mut quote = ''
   for ch in ($text | split chars) {
-    if $ch == '"' { $quoted = (not $quoted) }
+    # A default such as `','` must not split the parameter list. Only the
+    # quote character that opened the string may close it, so an apostrophe
+    # inside a double-quoted default (or vice versa) stays literal.
+    if ($quote | is-empty) {
+      if $ch in ['"' "'"] { $quote = $ch }
+    } else if $ch == $quote {
+      $quote = ''
+    }
+
+    let quoted = (not ($quote | is-empty))
     if (not $quoted) and ($ch in ['[' '{' '(' '<']) { $depth += 1 }
     if (not $quoted) and ($ch in [']' '}' ')' '>']) and ($depth > 0) { $depth -= 1 }
     if (not $quoted) and ($depth == 0) and ($ch == ',') {
@@ -125,6 +136,12 @@ def live-signature [cmd: record] {
 
   ($keys | each { |key| $rec | get $key } | flatten)
   | where { |p| $p.parameter_type in ['positional' 'named' 'switch' 'rest'] }
+  # `signatures` is keyed by input type; the same parameter can be listed under
+  # more than one key. Dedupe on kind + name so one parameter cannot appear
+  # twice and fail a comparison against INDEX.
+  | insert _dedupe_key { |p| $"($p.parameter_type)|($p.parameter_name)" }
+  | uniq-by _dedupe_key
+  | reject _dedupe_key
   | each { |p|
       {
         # A rest parameter is written `...name` in INDEX and `name` by `scope commands`.
@@ -173,18 +190,47 @@ def signature-findings [row: record] {
   }
 }
 
+# Commands a module file declares with `export def`, parsed from source so the
+# module check can prove the INDEX row points at the file that defines it.
+def declared-in [file: string] {
+  open --raw $file
+  | lines
+  | where { |line| $line | str starts-with 'export def ' }
+  | each { |line| $line | str replace --regex '^export def ([^\s\[]+).*$' '$1' }
+}
+
+# The INDEX `module` cell is a claim, not a label: the path must exist and the
+# file must declare the command. A row with the right command and signature but
+# the wrong module sends a reader to a file that does not contain it.
+def module-findings [row: record] {
+  if ($row.module | str trim | is-empty) { return [] }
+
+  let repo = ($utils_dir | path dirname)
+  let module = ($row.module | str trim | str replace --all '\' '/')
+  let file = ($repo | path join $module)
+
+  if not ($file | path exists) {
+    [{check: 'module', command: $row.command, detail: $"module file not found: ($module)"}]
+  } else if ($file | path type) != 'file' {
+    [{check: 'module', command: $row.command, detail: $"module path is not a file: ($module)"}]
+  } else if $row.command not-in (declared-in $file) {
+    [{check: 'module', command: $row.command, detail: $"($module) does not declare ($row.command)"}]
+  } else {
+    []
+  }
+}
+
 def duplicate-findings [] {
-  let files = (glob ($utils_dir | path join '*.nu' | str replace --all '\' '/')
+  # Escape the root before appending the wildcard: a repo path containing
+  # `(x86)` or `[x]` is a wax group/character class if left raw, and the scan
+  # would silently find no modules.
+  let pattern = $"(glob-root $utils_dir)/*.nu"
+  let files = (glob $pattern
     | where { |p| ($p | path parse).stem not-in ['mod' 'internal' '_template'] })
 
   let declared = ($files | each { |file|
       let module = (($file | path parse).stem)
-      open --raw $file
-      | lines
-      | where { |line| $line | str starts-with 'export def ' }
-      | each { |line|
-          {command: ($line | str replace --regex '^export def ([^\s\[]+).*$' '$1'), module: $module}
-        }
+      declared-in $file | each { |command| {command: $command, module: $module} }
     } | flatten)
 
   $declared
@@ -230,6 +276,7 @@ export def aux-catalog-check [--no-fail]: nothing -> list<record> {
   let findings = (
     (bijection-findings $catalog)
     ++ ($catalog | each { |row| row-findings $row } | flatten)
+    ++ ($catalog | each { |row| module-findings $row } | flatten)
     ++ (duplicate-findings)
     ++ ($catalog | each { |row| signature-findings $row } | flatten)
   )

@@ -53,6 +53,20 @@ assert-equal (open --raw $file) "a\nb\nc" "lone CR normalised"
 
 assert-raises { aux-file-normalize $file 'CRLF' } --match 'unknown ending'
 
+# A path that cannot be normalized says why, instead of surfacing the raw
+# File-not-found / I-O error from `open --raw`.
+let missing = ($env.TEMP | path join 'auxutilities-text-test-missing.txt')
+if ($missing | path exists) { rm -f $missing }
+assert-raises { aux-file-normalize $missing 'lf' } --match 'no such file'
+assert-raises { aux-file-normalize $missing 'lf' } --match 'auxutilities-text-test-missing\.txt'
+
+let as_dir = ($env.TEMP | path join 'auxutilities-text-test-dir')
+if ($as_dir | path exists) { rm -rf $as_dir }
+mkdir $as_dir
+assert-raises { aux-file-normalize $as_dir 'lf' } --match 'not a file'
+assert-raises { aux-file-normalize $as_dir 'lf' --dry-run } --match 'not a file'
+rm -rf $as_dir
+
 # --- text lines ---
 
 "a\n\n b \n" | save --raw --force $file

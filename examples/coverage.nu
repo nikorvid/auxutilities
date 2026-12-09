@@ -5,8 +5,8 @@
 #
 # Command names are read from the executable lines of `examples/*.nu` only:
 # comment lines and this checker are skipped, so a name buried in a header
-# comment is not mistaken for a demonstrated command. Fixture directory names
-# (`aux-example-...` in a comment) are ignored because they are not catalogue entries.
+# comment is not mistaken for a demonstrated command. Fixture names (`demo-...`
+# in a comment) are ignored because they are not catalogue entries.
 #
 # Prints the coverage number, the missing commands, and exits non-zero when any
 # command is undocumented. `--allow-missing` lists the exceptions that genuinely

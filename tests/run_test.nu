@@ -49,6 +49,17 @@ let failure = (try {
         assert-equal $in_dir.cwd ($fixture | path expand) "record reports the cwd used"
         assert-equal (pwd) $before "--cwd does not leak into the caller"
 
+        # --- preflight resolves a relative program in the child's cwd ------
+
+        # `which` must run after `cd $target`: a relative program that exists
+        # only under --cwd is not on the caller's cwd or PATH.
+        let hi = ($fixture | path join 'hi.exe')
+        cp (($env.SystemRoot | path join 'System32' 'cmd.exe')) $hi
+        assert-true (($hi | path exists) and (((ls $hi | get 0.size) | into int) > 0)) "relative program fixture copied"
+        let relative = (aux-run ['.\\hi.exe' '/c' 'echo relative-ok'] --cwd $fixture)
+        assert-equal $relative.exit 0 "a relative program is found via --cwd"
+        assert-true ($relative.stdout =~ 'relative-ok') "the relative program actually ran"
+
         # --- argv: a space stays inside one element ------------------------
 
         let spaced = (aux-run [$exe $args_script 'a b'])
@@ -77,6 +88,21 @@ let failure = (try {
         assert-equal $slow.stdout '' "timed-out stdout is empty"
         assert-true ($wall >= 800) $"timeout returned after ~1s, took ($wall)ms"
         assert-true ($wall < 4000) $"timeout did not wait for the child, took ($wall)ms"
+
+        # --- the timeout path works inside a background job ----------------
+
+        # The job's result must be sent to the *current* job, not to the root
+        # thread: with a hardcoded target this times out instead of returning
+        # the child's record.
+        let nested_tag = (random int)
+        let nested_job = (job spawn --auto-kill {
+            (aux-run [$exe -c 'print "nested"'] --timeout 5) | job send 0 --tag $nested_tag
+          })
+        let nested = (try { job recv --tag $nested_tag --timeout 30sec } catch { 'TIMEOUT' })
+        assert-true (($nested | describe) =~ '^record') "aux-run inside job spawn returns a record"
+        assert-equal $nested.exit 0 "nested run exits 0"
+        assert-equal ($nested.stdout | str trim) 'nested' "nested run captures stdout"
+        try { job kill $nested_job } catch { }
 
         # --- raises --------------------------------------------------------
 

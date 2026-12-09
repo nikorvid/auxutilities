@@ -33,7 +33,12 @@ export def aux-with-path [dirs: any, closure: closure] {
     }
   }
 
-  with-env { PATH: ($list ++ $env.PATH) } {
+  # Expand before prepending: a relative entry is resolved against the current
+  # directory, which the closure is free to change. Without this, `cd` inside
+  # the closure would leave a PATH entry that no longer points at the toolchain.
+  let expanded = ($list | each { |dir| $dir | path expand })
+
+  with-env { PATH: ($expanded ++ $env.PATH) } {
     do $closure
   }
 }

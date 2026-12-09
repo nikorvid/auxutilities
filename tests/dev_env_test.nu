@@ -34,6 +34,16 @@ if $has_sys32 {
 
 assert-raises { aux-with-path 'C:\nope\nope' { 1 } } --match 'not a path'
 
+# A relative entry is expanded before it reaches PATH, so the closure can `cd`
+# out of the directory the relative path was written against.
+let rel_dir = ($env.TEMP | path join 'auxutilities-dev-env-rel')
+if ($rel_dir | path exists) { rm -rf $rel_dir }
+mkdir $rel_dir
+let rel = ($rel_dir | path relative-to (pwd) --walk-up)
+let first_after_cd = (aux-with-path $rel { cd C:\; $env.PATH | first })
+assert-equal $first_after_cd ($rel_dir | path expand) "a relative path survives a cd inside the closure"
+rm -rf $rel_dir
+
 let not_a_dir = ($env.TEMP | path join 'auxutilities-dev-env-not-a-dir.txt')
 if ($not_a_dir | path exists) { rm -f $not_a_dir }
 'x' | save --raw --force $not_a_dir

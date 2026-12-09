@@ -93,6 +93,19 @@ if not ($windows | is-empty) {
     let custom = (aux-window-post $hwnd 0x200 --any-msg --dry-run)
     assert-equal $custom.sent false "custom msg dry run must not send"
     assert-equal $custom.planned.policy 'any-msg' "custom msg reports its policy"
+
+    # Message ids are uint32. 0x80000000 used to fail an [int] cast inside the
+    # policy lookup; it must resolve like any other unknown id.
+    let high = (aux-window-post $hwnd 0x80000000 --any-msg --dry-run)
+    assert-equal $high.sent false "high msg dry run must not send"
+    assert-equal $high.planned.msg 2147483648 "high msg id survives as uint32"
+    assert-equal $high.planned.name 'unknown' "high msg is outside the named set"
+    assert-equal $high.planned.policy 'any-msg' "high msg needs --any-msg"
+
+    let max = (aux-window-post $hwnd 0xFFFFFFFF --any-msg --dry-run)
+    assert-equal $max.planned.msg 4294967295 "0xFFFFFFFF is preserved"
+
+    assert-raises { aux-window-post $hwnd 0x80000000 --dry-run } --match 'refusing 0x80000000 \(unknown\)'
 }
 
 # --- dialog index (needs no live dialog) ---
@@ -146,6 +159,17 @@ assert-equal $result.exit_code 1 "screenshot with a directory path fails"
 assert-true ($result.stderr =~ 'output path is a directory') "explicit -Path wins over AUX_PATH"
 assert-true (not ($ambient | path exists)) "ambient AUX_PATH was not used"
 rm -rf $scratch
+
+# --- a backend failure is exactly one stderr line ---
+
+# The top-level catch must reduce a thrown error to its first line. Without it
+# PowerShell's "At line: ..." call-site block arrives and the caller's
+# `lines | first` reports a fragment of the bracket instead of the reason.
+let bad = (^$ps_exe -NoProfile -ExecutionPolicy Bypass -File $win32_ps1 -Action Post -Hwnd 999999 -Msg 0 | complete)
+assert-equal $bad.exit_code 1 "backend failure exits 1"
+assert-equal (($bad.stderr | str trim | lines) | length) 1 "stderr is one line"
+assert-true (not ($bad.stderr =~ 'At line:')) "no PowerShell call-site bracket"
+assert-true ($bad.stderr =~ 'no such window: 999999') "the real reason is preserved"
 
 # --- opt-in desktop tests ---
 

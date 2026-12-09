@@ -73,9 +73,13 @@ export def aux-ps [
   # A unique tag keeps this job's message out of any other mailbox traffic.
   let tag = (random int 1..2000000000)
   let limit = ($timeout * 1sec)
+  # Send to the current job, not the root: aux-ps may itself run inside
+  # `job spawn`, whose `job recv` reads that job's mailbox. `job id` is 0 in the
+  # main thread.
+  let caller = (job id)
   let job_id = (job spawn --auto-kill {
     let r = (^$exe -NoProfile -ExecutionPolicy Bypass -File $abs ...$args | complete)
-    {code: $r.exit_code, out: $r.stdout, err: $r.stderr} | job send 0 --tag $tag
+    {code: $r.exit_code, out: $r.stdout, err: $r.stderr} | job send $caller --tag $tag
   })
 
   let received = (try {

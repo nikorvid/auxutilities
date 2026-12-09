@@ -1,6 +1,6 @@
 # File search: regex grep with line numbers, and exact-line excerpts for edits.
 
-use internal.nu [open-text prune-dirs]
+use internal.nu [open-text prune-dirs decode-legacy]
 
 # Compile the pattern once, so a bad regex names itself instead of surfacing as
 # Nushell's generic "Invalid value" from inside a pipeline.
@@ -53,24 +53,14 @@ def split-lines [text: string] {
 }
 
 # A file that is neither UTF-8 nor UTF-16 is either legacy 8-bit text (CP1252
-# on this platform) or genuinely binary. A NUL byte never occurs in text and
-# does occur in almost every binary format, so it is the dividing line: NUL-free
-# bytes are decoded as CP1252 and searched, anything else stays skipped.
-#
-# The decode is announced on stderr. Returning zero hits for a file that was
-# never read is indistinguishable from a real miss, which is the one outcome an
-# agent cannot detect.
+# on this platform) or genuinely binary; `internal.nu`'s `decode-legacy` makes
+# that call so aux-file-excerpt makes the same one. The decode is announced on
+# stderr: returning zero hits for a file that was never read is
+# indistinguishable from a real miss, which is the one outcome an agent cannot
+# detect.
 def legacy-text [path: string] {
-  let raw = (open --raw $path)
-  let text = (if ($raw | describe) == 'string' {
-      $raw
-    } else {
-      try { $raw | decode cp1252 } catch { return null }
-    })
-  # Control characters other than tab/LF/CR (and the C1 block CP1252 maps to
-  # itself) do not occur in text but are everywhere in images and archives,
-  # including the ones that happen to contain no NUL.
-  if ($text =~ '[\x00-\x08\x0B\x0C\x0E-\x1F\x7F-\x9F]') { return null }
+  let text = (decode-legacy $path)
+  if $text == null { return null }
   print -e $"aux-grep: ($path) is not UTF-8/UTF-16; decoded as CP1252"
   $text
 }
@@ -251,6 +241,9 @@ export def aux-file-excerpt [
   if not ($path | path exists) {
     error make { msg: $"no such file: ($path)" }
   }
+  if ($path | path type) != 'file' {
+    error make { msg: $"not a file: ($path)" }
+  }
   if $context < 0 {
     error make { msg: $"--context must be >= 0, got ($context)" }
   }
@@ -265,23 +258,43 @@ export def aux-file-excerpt [
   }
 
   let probe = (classify-text $path)
-  if $probe.kind == 'binary' {
-    error make { msg: $"not a text file: ($path)" }
+
+  # CP1252 is the legacy 8-bit fallback, matching aux-grep: the same file that
+  # grep searches must not vanish from an excerpt as "not a text file". The
+  # decode reads the whole file, which is why --max-kb above is checked first;
+  # genuinely binary content still has no decode and raises.
+  let legacy = (if $probe.kind == 'binary' { decode-legacy $path } else { null })
+  if $probe.kind == 'binary' and $legacy == null {
+    error make { msg: $"not a text file: ($path) — not UTF-8, UTF-16 or CP1252" }
+  }
+  if $legacy != null {
+    print -e $"aux-file-excerpt: ($path) is not UTF-8/UTF-16; decoded as CP1252"
   }
 
   # A closure, not a stream: binding the lines (or passing them to another
   # command as a value) is what used to load the file into memory.
-  let has_cr = (if $probe.kind == 'utf16' { false } else { (open --raw $path | str contains $cr) })
+  #
+  # CR detection is a bounded prefix read, not a whole-file `str contains`: a
+  # lone CR later in the file is rare enough that the window read can miss it,
+  # and CRLF is split by `lines` either way.
+  let has_cr = (if $probe.kind != 'text' {
+      false
+    } else {
+      let head = (open --raw $path | bytes at 0..($probe_bytes - 1))
+      (($head | bytes index-of 0x[0D]) >= 0)
+    })
   # A UTF-8 BOM does not survive the byte-stream decoder (it comes back as
   # replacement characters), and UTF-16 has to be decoded as a unit. Both are
   # rare and read as text; everything else streams.
-  let bom_text = (if $probe.kind == 'text' and ($probe.bom | default false) {
+  let bom_text = (if $probe.kind == 'text' and ($probe.bom? | default false) {
       open-text $path
     } else {
       null
     })
   let source = (if $probe.kind == 'utf16' {
       { $probe.text | lines }
+    } else if $legacy != null {
+      { $legacy | str replace --all ($cr + $nl) $nl | str replace --all $cr $nl | lines }
     } else if $bom_text != null {
       { $bom_text | lines }
     } else {

@@ -76,3 +76,42 @@ assert-equal ($ghost | get stopped) false "dry run of an unknown pid stops nothi
 assert-equal ($ghost | get tree) [] "unknown pid has no tree"
 assert-raises { aux-process-stop-tree 999999 } --match '999999'
 
+# --- webview children: direct child counted, name match case-insensitive ---
+
+# A copy of cmd.exe named MSEDGEWEBVIEW2.EXE is a *direct* child of this
+# process, which the old `ppid in descendants` filter skipped, and the
+# upper-case name proves the match ignores case. No real WebView2 is needed.
+let wv_dir = ($env.TEMP | path join $"demo-webview-($nu.pid)-(random int)")
+mkdir $wv_dir
+let fake = ($wv_dir | path join 'MSEDGEWEBVIEW2.EXE')
+cp (($env.SystemRoot | path join 'System32' 'cmd.exe')) $fake
+
+let wv_failure = (try {
+        assert-true (($fake | path exists) and (((ls $fake | get 0.size) | into int) > 0)) "fake webview executable is readable"
+
+        let fake_job = (job spawn --auto-kill { ^$fake '/c' 'ping -n 10 127.0.0.1 >nul' | ignore })
+        mut kids: list<int> = []
+        for _ in 0..50 {
+            $kids = (ps | where ppid == $nu.pid | where name =~ '(?i)msedgewebview2' | get pid)
+            if not ($kids | is-empty) { break }
+            sleep 50ms
+        }
+        assert-true (not ($kids | is-empty)) "fake webview child is running"
+        assert-true ((aux-webview-children $nu.pid) >= 1) "a direct child counts, and the name match is case-insensitive"
+
+        for p in $kids { try { aux-process-stop-tree $p | ignore } catch { } }
+        try { job kill $fake_job } catch { }
+        null
+    } catch { |err|
+        ($err.msg? | default "assertion failed")
+    })
+
+for p in (do -i { ps | where ppid == $nu.pid | where name =~ '(?i)msedgewebview2' | get pid } | default []) {
+    try { aux-process-stop-tree $p | ignore } catch { }
+}
+rm -rf $wv_dir
+assert-equal ($wv_dir | path exists) false "webview fixture is cleaned up"
+if not ($wv_failure | is-empty) {
+    error make { msg: $wv_failure }
+}
+

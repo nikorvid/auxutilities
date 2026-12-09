@@ -1,6 +1,6 @@
 # File and text transforms.
 
-use internal.nu [open-text copy-verified]
+use internal.nu [open-text copy-verified swap-verified]
 
 # Normalize line endings in place to `lf` or `crlf`.
 #
@@ -23,6 +23,13 @@ export def aux-file-normalize [path: string, ending: string = "lf", --dry-run] {
   }
 
   let target = ($path | path expand)
+
+  if not ($target | path exists) {
+    error make { msg: $"no such file: ($target)" }
+  }
+  if ($target | path type) != 'file' {
+    error make { msg: $"not a file: ($target)" }
+  }
 
   # Saving writes UTF-8, so normalising a UTF-16 file would silently transcode
   # it (and drop its BOM). Refuse instead; converting encodings is not this
@@ -59,26 +66,13 @@ export def aux-file-normalize [path: string, ending: string = "lf", --dry-run] {
 
   if $changed {
     # Stage beside the target and swap, the same discipline as copy-verified:
-    # `save --force` truncates the real file if the write fails midway.
-    let staged = $"($target).tmp"
-    let aside = $"($target).old"
-    $payload | save --raw --force $staged
-    if not ($staged | path exists) {
-      error make { msg: $"could not write ($staged)" }
-    }
-
-    rm -f $aside
-    mv $target $aside
-    mv $staged $target
-    if not ($target | path exists) {
-      error make { msg: $"normalize did not land: ($target) (staged at ($staged), previous at ($aside))" }
-    }
-    rm -f $aside
-
+    # `save --force` truncates the real file if the write fails midway. The
+    # swap/verify mechanics are shared (internal.nu `swap-verified`); what
+    # differs is only the payload — normalize writes a string, a copy streams
+    # source bytes.
     let wanted = ($payload | encode utf-8 | bytes length)
-    let landed = ((ls $target | get 0.size) | into int)
-    if $landed != $wanted {
-      error make { msg: $"normalize truncated: ($target) is ($landed) bytes, expected ($wanted)" }
+    swap-verified $target $wanted 'normalize' { |staged|
+      $payload | save --raw --force $staged
     }
   }
   {path: $target, ending: $ending, changed: $changed}

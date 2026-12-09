@@ -1,8 +1,8 @@
 # Dependency checks for the external tools auxutilities actually calls.
 #
 # The list mirrors the real call sites: `git` (git.nu), PowerShell through
-# `ps-exe` (win32.nu and the command-line process lookup), `netstat.exe` and
-# `taskkill.exe` through `win-exe` (port.nu, process.nu), and ImageMagick
+# `ps-exe` (win32.nu, ps.nu and the command-line process lookup), `netstat.exe`
+# and `taskkill.exe` through `win-exe` (port.nu, process.nu), and ImageMagick
 # `magick` (shot.nu). Nothing here is Coreutils.
 
 use internal.nu [ps-exe win-exe]
@@ -126,7 +126,7 @@ export def aux-deps-check [--only: list<string> = []]: nothing -> record {
       'aux-git-root' 'aux-git-branch' 'aux-git-changed' 'aux-git-log'
     ] true)
     (tool-row 'powershell' (resolved-path { ps-exe }) ['process' 'win32'] [
-      'aux-process-find' 'aux-window-screenshot' 'aux-menu-click' 'aux-window-list'
+      'aux-process-find' 'aux-ps' 'aux-window-screenshot' 'aux-menu-click' 'aux-window-list'
       'aux-window-focus' 'aux-window-post' 'aux-mouse-click' 'aux-dialog-list'
       'aux-dialog-accept'
     ] $on_windows)

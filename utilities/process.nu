@@ -26,7 +26,7 @@ def list-processes [] {
   let exe = (ps-exe)
   let result = (^$exe -NoProfile -ExecutionPolicy Bypass -File $process_ps1 -Action List | complete)
   if $result.exit_code != 0 {
-    let why = (($result.stderr | default '') | str trim | lines | first)
+    let why = (($result.stderr | default '') | str trim | lines | first | default null)
     error make { msg: $"process list failed: ($why)" }
   }
   ($result.stdout | str trim | from json)
@@ -157,7 +157,7 @@ export def aux-process-stop-name [name: string, --tree, --dry-run] {
       }
     } else {
       let result = (^$exe /PID $p.pid /F ...$extra | complete)
-      let why = (($result.stderr | default '') | str trim | lines | first)
+      let why = (($result.stderr | default '') | str trim | lines | first | default null)
       {
         pid: $p.pid
         name: $p.name
@@ -179,14 +179,8 @@ export def aux-process-children [pid: int] {
   ps | where ppid == $pid | select pid ppid name
 }
 
-# All descendants of a pid (not the pid itself).
-#
-# # Example
-# > aux-process-tree 1234
-# [5678, 5679, 5680]
-export def aux-process-tree [pid: int] {
-  # One snapshot, then breadth-first: re-reading the table per level is O(depth).
-  let snapshot = (ps | select pid ppid)
+# All descendants of a pid (not the pid itself), from one process snapshot.
+def descendants-from [snapshot: any, pid: int] {
   mut found: list<int> = []
   mut frontier: list<int> = [$pid]
 
@@ -201,18 +195,33 @@ export def aux-process-tree [pid: int] {
   $found
 }
 
+# All descendants of a pid (not the pid itself).
+#
+# # Example
+# > aux-process-tree 1234
+# [5678, 5679, 5680]
+export def aux-process-tree [pid: int] {
+  # One snapshot, then breadth-first: re-reading the table per level is O(depth).
+  let snapshot = (ps | select pid ppid)
+  descendants-from $snapshot $pid
+}
+
 # Count WebView2 child processes under a pid — a quick load signal.
+#
+# Direct children count too: the match is on each process's own `pid` being in
+# the descendant set, not on its parent being a descendant. The name match is
+# case-insensitive.
 #
 # # Example
 # > aux-webview-children 1234
 # 6   # 0 means the WebView2 renderer never started
 export def aux-webview-children [pid: int] {
   let snapshot = (ps | select pid ppid name)
-  let descendants = (aux-process-tree $pid)
+  let descendants = (descendants-from $snapshot $pid)
   if ($descendants | is-empty) {
     return 0
   }
-  ($snapshot | where ppid in $descendants and name =~ 'msedgewebview2' | length)
+  ($snapshot | where pid in $descendants and name =~ '(?i)msedgewebview2' | length)
 }
 
 # Stop a process and all its descendants on Windows.
