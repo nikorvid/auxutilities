@@ -50,7 +50,7 @@ try { aux-wait-for-port 8080 --timeout 0 } catch { print "8080 not listening" }
 # ============================================================
 # The dry run resolves the match set and the blocked rows without killing.
 # aux-process-stop-name <name> --dry-run
-print (aux-process-stop-name 'aux-no-such-process' --dry-run | select matched stopped)
+print (aux-process-stop-name 'zzz-no-such-process' --dry-run | select matched stopped)
 
 # Then the real thing. --tree also stops descendants.
 # aux-process-stop-name <name> --tree

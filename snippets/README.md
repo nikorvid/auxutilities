@@ -26,6 +26,8 @@ use C:\workspace2\auxutilities\mod.nu *
 ```
 
 Nothing here sends desktop input or stops a process except as a `--dry-run`.
+Every `aux-` name used in these files is checked against the catalogue — see
+[Command guard](#command-guard).
 
 ## Index
 
@@ -36,6 +38,71 @@ Nothing here sends desktop input or stops a process except as a `--dry-run`.
 | Is it running, what pid, is its port up, wait, stop it | [`app-lifecycle.nu`](app-lifecycle.nu) | `aux-process-find`, `aux-port-check`, `aux-wait-for-port`, `aux-process-stop-name`, `aux-process-stop-tree`, `aux-webview-children` |
 | Parse a dub build, keep the errors, find the first failure | [`logs.nu`](logs.nu) | `aux-log-parse`, `aux-log-errors` |
 | Screenshot a window, diff a baseline, accept a new one | [`visual.nu`](visual.nu) | `aux-window-list`, `aux-window-screenshot`, `aux-shot-diff`, `aux-shot-accept`, `aux-deps-check` |
+| See a window without driving it: list, capture, plan a message | [`windows-observe.nu`](windows-observe.nu) | `aux-window-list`, `aux-window-focus`, `aux-window-screenshot`, `aux-window-post`, `aux-dialog-list`, `aux-menu-click` |
 | What changed, staged vs unstaged, recent commits | [`repo-state.nu`](repo-state.nu) | `aux-git-root`, `aux-git-branch`, `aux-git-changed`, `aux-git-log` |
 | Lint an asset folder, size budget, PNG dimensions | [`assets.nu`](assets.nu) | `aux-asset-lint` |
 | What is missing here, which capability can work | [`diagnostics.nu`](diagnostics.nu) | `aux-deps-check`, `aux-tool-check`, `aux-semver-compare`, `aux-rust-path`, `aux-with-rust-env`, `aux-with-path`, `aux-find-command` |
+| Read INDEX.md as data, search it by intent, verify it | [`catalogue.nu`](catalogue.nu) | `aux-catalog`, `aux-catalog-check`, `aux-find-command` |
+| Can this machine do X today? One row per capability | [`readiness.nu`](readiness.nu) | `aux-deps-check`, `aux-semver-compare` |
+
+## Cross-reference
+
+Go from a recipe to the full fixture-based script (`examples/`), then to the
+authoritative row in [`../INDEX.md`](../INDEX.md). An example may cover more
+than one snippet; the primary one is listed first.
+
+| Snippet | Example | INDEX rows |
+| --- | --- | --- |
+| `find-things.nu` | `01-search.nu` | `aux-grep`, `aux-grep-count`, `aux-find-command` |
+| `edit-safely.nu` | `08-workflow.nu`, `07-text.nu`, `01-search.nu` | `aux-file-excerpt`, `aux-file-normalize`, `aux-file-backup`, `aux-grep` |
+| `app-lifecycle.nu` | `03-process-port.nu` | `aux-process-find`, `aux-process-children`, `aux-process-tree`, `aux-webview-children`, `aux-process-stop-name`, `aux-process-stop-tree`, `aux-port-check`, `aux-wait-for-port` |
+| `logs.nu` | `04-log.nu` | `aux-log-parse`, `aux-log-errors` |
+| `visual.nu` | `06-assets.nu`, `05-windows.nu` | `aux-window-list`, `aux-window-screenshot`, `aux-shot-diff`, `aux-shot-accept`, `aux-deps-check` |
+| `windows-observe.nu` | `05-windows.nu` | `aux-window-list`, `aux-window-focus`, `aux-window-screenshot`, `aux-window-post`, `aux-dialog-list`, `aux-menu-click` |
+| `repo-state.nu` | `02-git.nu`, `08-workflow.nu` | `aux-git-root`, `aux-git-branch`, `aux-git-changed`, `aux-git-log` |
+| `assets.nu` | `06-assets.nu` | `aux-asset-lint` |
+| `diagnostics.nu` | `02-git.nu` | `aux-deps-check`, `aux-tool-check`, `aux-semver-compare`, `aux-rust-path`, `aux-with-rust-env`, `aux-with-path` |
+| `catalogue.nu` | `01-search.nu` | `aux-catalog`, `aux-catalog-check`, `aux-find-command` |
+| `readiness.nu` | `02-git.nu` | `aux-deps-check`, `aux-semver-compare` |
+
+The example coverage check is `nu examples/coverage.nu`; it proves every
+catalogued command appears in at least one example. The guard below is the
+snippets-side counterpart: it proves every command a recipe *mentions* exists.
+
+## Command guard
+
+Every `aux-` name used in `snippets/*.nu` must resolve to a row in
+`INDEX.md`/`aux-catalog`; a miss is a typo or a stale name. Run this from the
+repository root:
+
+```nu
+use ./mod.nu *
+
+let known = (aux-catalog | get command)
+let used = (
+  ls snippets/*.nu
+  | each { |f|
+      open --raw $f.name
+      | parse -r '(aux-[a-z0-9-]+)(\*?)'
+      | each { |m| if $m.capture1 == '*' { $m.capture0 + '*' } else { $m.capture0 } }
+    }
+  | flatten
+)
+let unresolved = ($used | where { |n|
+    let prefix = ($n | str replace '*' '')
+    if ($n | str ends-with '*') {
+      ($known | where { |k| $k | str starts-with $prefix } | is-empty)
+    } else {
+      $n not-in $known
+    }
+  }
+  | uniq
+  | sort
+)
+{names: ($used | uniq | length), unresolved: $unresolved}
+```
+
+Result on this tree: `{names: 42, unresolved: []}` — 42 distinct `aux-` names,
+all documented. `aux-process-*`-style family references are matched by prefix,
+not reported as misses. The same check runs live as section 5 of
+[`catalogue.nu`](catalogue.nu), which raises if the list is ever non-empty.

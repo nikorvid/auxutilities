@@ -37,4 +37,7 @@ print '== aux-catalog-check: INDEX.md and the loaded commands agree =='
 let drift = (aux-catalog-check --no-fail)
 print {problems: ($drift | length)}
 
+print '== aux-hello: the library smoke test =='
+aux-hello 'agent' | print
+
 rm -rf $root

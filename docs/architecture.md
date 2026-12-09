@@ -67,7 +67,7 @@ These are the rules that make the commands safe to call from an agent. They exis
 What the suite cannot see:
 
 - Whether a test *asserts* behaviour or merely mentions the command — the name check is a token match, not proof of coverage.
-- Doc-comment quality. Doc comments are required by convention; presence of an `# Example` block is not enforced (13 commands currently lack one).
+- Doc-comment quality. Doc comments are required by convention; presence of an `# Example` block is not enforced (0 commands currently lack one).
 - Behaviour of external tools, or Windows-only commands on a non-Windows host. `aux-deps-check` reports availability; it does not exercise the commands.
 - Race conditions, performance and encoder fidelity. The audit backlog in `docs/audit-2026-12.md` tracks the remaining gaps (`aux-run`, `aux-grep-context --stdin`, and the `aux-webview-children` rename).
 

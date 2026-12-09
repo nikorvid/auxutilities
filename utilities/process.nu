@@ -171,11 +171,19 @@ export def aux-process-stop-name [name: string, --tree, --dry-run] {
 }
 
 # Direct children of a pid.
+#
+# # Example
+# > aux-process-children 1234
+# [{pid: 5678, ppid: 1234, name: "conhost.exe"}, ...]
 export def aux-process-children [pid: int] {
   ps | where ppid == $pid | select pid ppid name
 }
 
 # All descendants of a pid (not the pid itself).
+#
+# # Example
+# > aux-process-tree 1234
+# [5678, 5679, 5680]
 export def aux-process-tree [pid: int] {
   # One snapshot, then breadth-first: re-reading the table per level is O(depth).
   let snapshot = (ps | select pid ppid)
@@ -194,6 +202,10 @@ export def aux-process-tree [pid: int] {
 }
 
 # Count WebView2 child processes under a pid — a quick load signal.
+#
+# # Example
+# > aux-webview-children 1234
+# 6   # 0 means the WebView2 renderer never started
 export def aux-webview-children [pid: int] {
   let snapshot = (ps | select pid ppid name)
   let descendants = (aux-process-tree $pid)

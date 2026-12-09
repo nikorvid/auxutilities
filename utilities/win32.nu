@@ -142,6 +142,10 @@ export def aux-mouse-click [
 }
 
 # List visible #32770 modal dialogs owned by a process.
+#
+# # Example
+# > aux-dialog-list 1234
+# [{hwnd: 67502, title: "Save As"}, ...]
 export def aux-dialog-list [process_id: int] {
   run-win32 ['-Action' 'Dialogs' '-ProcessId' $process_id] | from json
 }

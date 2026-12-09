@@ -2,6 +2,7 @@
 
 use _assert.nu *
 use ../utilities/win32.nu *
+use ../utilities/internal.nu [ps-exe]
 
 # Desktop-driving assertions are opt-in: a test suite must not click, focus or
 # message the user's real windows. Set AUX_UI_TESTS=1 to include them.
@@ -123,6 +124,28 @@ if not ($windows | is-empty) {
         assert-equal ((aux-window-post $hwnd 0 --dry-run).sent) false "dry run ignores the gate"
     }
 }
+
+# --- explicit -Path wins over a stale AUX_PATH ---
+
+# AUX_PATH is how a non-ASCII path reaches the backend, and there is no way to
+# clear it from Nushell. An explicitly passed -Path must still win, or an
+# ambient variable silently redirects the screenshot. Pointing -Path at a
+# directory makes the precedence observable without writing an image: the
+# "is a directory" error can only be raised after that value won.
+const win32_ps1 = (path self | path dirname | path join '..' 'scripts' 'win32.ps1')
+let ps_exe = (ps-exe)
+let scratch = ($env.TEMP | path join 'auxutilities-win32-env-test')
+if not ($scratch | path exists) { mkdir $scratch }
+let ambient = ($scratch | path join 'ambient.png')
+rm -f $ambient
+
+let result = (with-env { AUX_PATH: $ambient } {
+    ^$ps_exe -NoProfile -ExecutionPolicy Bypass -File $win32_ps1 -Action Screenshot -Hwnd 1 -Path $scratch | complete
+})
+assert-equal $result.exit_code 1 "screenshot with a directory path fails"
+assert-true ($result.stderr =~ 'output path is a directory') "explicit -Path wins over AUX_PATH"
+assert-true (not ($ambient | path exists)) "ambient AUX_PATH was not used"
+rm -rf $scratch
 
 # --- opt-in desktop tests ---
 

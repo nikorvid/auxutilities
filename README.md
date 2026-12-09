@@ -15,12 +15,14 @@ A pack of 43 `aux-`-prefixed Nushell commands for the work agents repeat: file s
 | `utilities/_template.nu` | Copy this when adding a new utility. |
 | `AGENTS.md` | Agent notes: machine conventions and worked examples per command family. |
 | `INDEX.md` | Agent-facing command catalog. Skills should point here. |
-| `scripts/` | PowerShell helpers used by the Win32 and process utilities. |
+| `scripts/` | PowerShell backends (`win32`, `process`) plus repo tooling (`make-fixtures`, `check`); see `scripts/README.md`. |
 | `DEPENDENCIES.md` | External tool dependencies, install steps, and Windows caveats. |
 | `SKILL.md` | Skill definition that makes this repo directly consumable by an agent. |
-| `docs/` | `architecture.md` (module map, load path and design rules), `agent-session.svg` (how the library is used) and `audit-2026-12.md` (15-agent review and backlog). |
+| [docs/](docs/README.md) | Docs index — architecture, the 2026-12 audit with its backlog, and the agent-session diagram. |
+| `examples/` | Runnable, self-contained usage examples, one script per command family; see `examples/README.md`. |
+| `snippets/` | Task-first recipes for "I know the task, not the command"; see `snippets/README.md`. |
+| `templates/` | Starter files for a new module, test, INDEX row and AGENTS.md section; see `templates/README.md`. |
 | `tests/` | `run-tests.nu`, one `*_test.nu` per utility module, `fixtures/`, and `invariants_test.nu`. |
-| `examples/` | Small runnable usage examples. |
 
 ## Dependency
 

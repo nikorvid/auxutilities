@@ -93,6 +93,10 @@ const intents = {
 }
 
 # Parse the command table into records.
+#
+# # Example
+# > aux-catalog | where module == "utilities/git.nu" | get command
+# [aux-git-root, aux-git-branch, aux-git-changed, aux-git-log]
 export def aux-catalog [] {
   let text = (open-text $index_md)
   if $text == null {

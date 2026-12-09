@@ -60,9 +60,12 @@ function ConvertTo-AsciiJson([string]$json) {
 }
 
 # A non-ASCII path or menu label does not survive the native command line, so
-# the caller passes it through the environment instead.
-if ($env:AUX_PATH) { $Path = $env:AUX_PATH }
-if ($env:AUX_ITEM) { $Item = $env:AUX_ITEM }
+# the caller passes it through the environment instead. An explicitly passed
+# -Path/-Item wins: there is no way to clear AUX_PATH/AUX_ITEM from the Nushell
+# side, so a stale ambient variable must not silently redirect a screenshot or
+# a menu click.
+if (-not $Path -and $env:AUX_PATH) { $Path = $env:AUX_PATH }
+if (-not $Item -and $env:AUX_ITEM) { $Item = $env:AUX_ITEM }
 
 $source = @'
 using System;
@@ -154,9 +157,6 @@ public static class AuWin32
 
     [DllImport("user32.dll")]
     public static extern int GetDlgCtrlID(IntPtr h);
-
-    [DllImport("user32.dll")]
-    public static extern IntPtr GetDlgItem(IntPtr dialog, int id);
 
     [DllImport("user32.dll")]
     public static extern void mouse_event(uint flags, uint dx, uint dy, uint data, UIntPtr extra);

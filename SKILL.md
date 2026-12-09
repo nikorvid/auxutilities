@@ -85,5 +85,5 @@ No command calls Coreutils; `DEPENDENCIES.md` and `aux-deps-check` say so, and t
 ## Conventions
 
 - One module per utility group in `utilities/`; every public command is `aux-` prefixed, has a `#` doc comment, returns records, and is referenced by a test. `tests/invariants_test.nu` enforces the prefix, INDEX row, module registration and test reference; `aux-catalog-check` enforces the catalogue contract.
-- When adding a utility, follow `utilities/_template.nu`, register it in `utilities/mod.nu`, add a test, and add a row to `INDEX.md`. 13 commands still lack an `# Example` block.
+- When adding a utility, follow `utilities/_template.nu`, register it in `utilities/mod.nu`, add a test, and add a row to `INDEX.md`. 0 commands still lack an `# Example` block.
 - Run `nu C:\workspace2\auxutilities\tests\run-tests.nu` after changes. Desktop tests are opt-in via `AUX_UI_TESTS=1`.

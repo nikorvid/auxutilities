@@ -71,3 +71,26 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\check.ps1
 It is intentionally strict: run it after committing, immediately before
 `git push`. A new file that is not yet committed makes it fail by design.
 It never stages, commits, or pushes anything.
+
+## Hazards and invariants
+
+Things that broke, or nearly broke, and must not regress:
+
+- **Both backends set `$ErrorActionPreference = 'Stop'`.** A non-terminating
+  error otherwise yields no rows and the script prints `[]`, so the caller
+  reads "no processes" or "no windows" instead of an error. `process.ps1`
+  additionally catches the failure and writes one line to stderr before
+  `exit 1`, because the Nushell wrapper only reads the first stderr line.
+- **An explicit `-Path`/`-Item` beats `AUX_PATH`/`AUX_ITEM`.** Those variables
+  are a transport for non-ASCII argv, but there is no way to clear them from
+  the Nushell side, so treating them as unconditional overrides lets a stale
+  ambient value silently redirect a screenshot or a menu click. The script
+  only reads the variable when the parameter is empty.
+- **No unused P/Invokes.** A declared-but-never-called entry point stays
+  compiled into every `Add-Type` and hides whether a call site was removed by
+  accident. (`GetDlgItem` was one; it is gone.)
+- **DPI caveat for `aux-mouse-click`.** Coordinates are logical 96-dpi screen
+  pixels, but `SetCursorPos` and `WindowFromPoint` use physical pixels inside a
+  DPI-aware process. On a scaled display the click and the window reported in
+  `target` can therefore disagree; compare against `aux-window-list` rather
+  than trusting the reported target alone.

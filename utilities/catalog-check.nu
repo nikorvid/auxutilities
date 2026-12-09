@@ -208,6 +208,10 @@ def raise-findings [findings: list<record>] {
 #
 # Returns one record per problem: `{check, command?, expected?, actual?, detail?}`.
 # Raises with a summary unless --no-fail is passed.
+#
+# # Example
+# > aux-catalog-check --no-fail
+# []   # clean; drift yields one {check, command?, expected?, actual?, detail?} per finding
 export def aux-catalog-check [--no-fail]: nothing -> list<record> {
   let catalog = (aux-catalog)
 

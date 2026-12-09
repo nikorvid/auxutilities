@@ -1,9 +1,13 @@
 #!/usr/bin/env nu
 
 # Demonstrates window inspection on a self-closing fixture form: aux-window-list,
-# aux-window-screenshot, aux-window-post (dry run), aux-menu-click (dry run) and
-# aux-dialog-list. No desktop input is sent and nothing is focused or clicked.
-# README: 05-windows.nu — list, capture and plan messages for a fixture window.
+# aux-window-screenshot, aux-window-focus, aux-window-post (dry run),
+# aux-menu-click (dry run), aux-mouse-click (dry run), aux-dialog-list and
+# aux-dialog-accept (dry run, against a fixture message box).
+# No clicks or messages are sent: message and click commands run with --dry-run,
+# aux-window-focus only raises this script's own fixture, and the dialog is
+# dismissed by stopping its fixture process.
+# README: 05-windows.nu — list, capture, focus and plan input for fixture windows.
 use ../mod.nu *
 
 let root = ($env.TEMP | path join $"aux-example-window-(random uuid)" | path expand)
@@ -62,6 +66,12 @@ print '== aux-window-screenshot: capture by DWM bounds into a temp PNG =='
 aux-window-screenshot $hwnd $shot | print
 ls $shot | select name size | print
 
+print '== aux-window-focus: raise the fixture and try to foreground it =='
+aux-window-focus $hwnd | print
+
+print '== aux-mouse-click --dry-run: resolve the window under a point, click nothing =='
+(aux-mouse-click 0 0 left --dry-run) | to nuon | print
+
 print '== aux-window-post --dry-run: resolve the target, send nothing =='
 (aux-window-post $hwnd 0 --dry-run) | to nuon | print
 
@@ -71,8 +81,43 @@ print '== aux-window-post --dry-run: a WM_CLOSE plan is validated, still unsent 
 print '== aux-menu-click --dry-run: expected refusal, the form has no menu =='
 try { aux-menu-click $hwnd 'File>Exit' --dry-run | print } catch { |err| print $err.msg }
 
-print '== aux-dialog-list: no modal dialogs belong to the fixture =='
+print '== aux-dialog-list: no modal dialogs belong to the window fixture =='
 aux-dialog-list $fixture_pid | print
+
+# A modal fixture with an OK/Cancel pair, so aux-dialog-accept has a button
+# with id 1 to resolve. It is dismissed by stopping this job, never by posting.
+let dialog_script = ($root | path join 'dialog.ps1')
+r#'Add-Type -AssemblyName System.Windows.Forms
+[void][System.Windows.Forms.MessageBox]::Show('fixture dialog', 'auxutilities example dialog', 'OKCancel', 'Information')
+'# | save -f $dialog_script
+let dialog_job = (job spawn { ^powershell -NoProfile -ExecutionPolicy Bypass -File $dialog_script })
+
+mut dialog_pid = 0
+for _ in 0..<80 {
+  let hits = (aux-process-find 'powershell' --cmdline 'dialog.ps1')
+  if not ($hits | is-empty) {
+    let candidate = ($hits | get 0.pid)
+    if not ((aux-dialog-list $candidate) | is-empty) { $dialog_pid = $candidate; break }
+  }
+  sleep 100ms
+}
+if $dialog_pid == 0 {
+  job kill $dialog_job
+  error make { msg: 'fixture dialog did not appear' }
+}
+
+print '== aux-dialog-list: the fixture message box (class #32770) =='
+aux-dialog-list $dialog_pid | print
+
+print '== aux-dialog-accept --dry-run: resolve button id 1, send nothing =='
+(aux-dialog-accept $dialog_pid --dry-run) | to nuon | print
+
+job kill $dialog_job
+for _ in 0..<30 {
+  if (aux-dialog-list $dialog_pid | is-empty) { break }
+  sleep 100ms
+}
+print {dialogs_after_stop: (aux-dialog-list $dialog_pid | length)}
 
 # Close the fixture through its stop file, then wait for the process to go.
 'stop' | save -f $stop_file

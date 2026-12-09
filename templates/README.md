@@ -5,7 +5,8 @@ do not edit in place.
 
 | Template | Copy to | For |
 | --- | --- | --- |
-| `module.nu` | `utilities/<group>.nu` | a new group module: private helper + two exported commands |
+| `module.nu` | `utilities/<group>.nu` | a pure-Nushell group module: private helper + two exported commands |
+| `module-powershell.nu` | `utilities/<group>.nu` | a module that wraps a `scripts/<group>.ps1`: `ps-exe`, ASCII-JSON boundary, first-stderr-line rule, `--dry-run` action |
 | `test.nu` | `tests/<group>_test.nu` | the matching test: exact assert, `assert-raises --match`, `$env.TEMP` fixture |
 | `index-row.md` | one row in `INDEX.md` | the catalogue row shape and its backtick / pipe rules |
 | `doc-section.md` | one section in `AGENTS.md` | prose for a new command family: bullets, example, pitfall |
@@ -14,17 +15,26 @@ do not edit in place.
 carries; keep it in step with `module.nu` and point it here instead of
 duplicating prose.
 
+Use `module.nu` for commands written in Nushell. Use `module-powershell.nu`
+only when the group needs a `scripts/*.ps1` backend — the two modules that do
+today are `win32.nu` and `process.nu`. `port.nu` and `log.nu` spawn a System32
+tool or read text directly, so they are pure Nushell.
+
 ## Order of operations
 
-1. **Module** — copy `module.nu` to `utilities/<group>.nu` and adapt it.
+**[`WALKTHROUGH.md`](WALKTHROUGH.md) is the full, ordered procedure** — every
+step with the command to run and the check that proves it. In brief:
+
+1. **Module** — copy `module.nu` or `module-powershell.nu` to
+   `utilities/<group>.nu` and adapt it.
 2. **Register** — add `export use <group>.nu *` to `utilities/mod.nu`.
    `tests/invariants_test.nu` fails if an exported module is unregistered.
 3. **INDEX row** — add one row per exported command in `INDEX.md`, following
    `index-row.md`. `aux-catalog-check` verifies the bijection.
 4. **Test** — copy `test.nu` to `tests/<group>_test.nu` (hyphen -> underscore)
    and reference the new commands. Invariants require the file to exist.
-5. **Run** — `nu tests/run-tests.nu`, or just your file while iterating:
-   `nu tests/<group>_test.nu`.
+5. **Run** — `nu tests/run-tests.nu`, `nu tests/invariants_test.nu`, then
+   `aux-catalog-check`.
 
 ## Critical constraint: never place a template under `tests/` or `utilities/`
 

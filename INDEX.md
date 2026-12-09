@@ -69,7 +69,7 @@ No command calls Coreutils. The external tools are `git`, `powershell`/`pwsh`, `
 ## Authoring conventions
 
 - One `.nu` file per utility group under `utilities/`.
-- Public commands are `export def`, prefixed `aux-`, with a `#` doc comment; add an `# Example` block when the call is not obvious (13 commands still lack one).
+- Public commands are `export def`, prefixed `aux-`, with a `#` doc comment; add an `# Example` block when the call is not obvious (0 commands still lack one).
 - Register the module in `utilities/mod.nu` with `export use <name>.nu *`.
 - Add `tests/<name>_test.nu` using the helpers in `tests/_assert.nu` (`assert-equal`, `assert-true`, `assert-raises`, `assert-parse-fails`); this Nushell has no built-in `assert`. Module names with a hyphen become an underscore in the test filename (`dev-env.nu` → `dev_env_test.nu`).
 - Keep this index updated; `tests/invariants_test.nu` fails if a row, the command and its parameters disagree.

@@ -2,6 +2,10 @@
 
 # Absolute root of a git repository. Falls back to the git dir for a bare repo,
 # which has no work tree.
+#
+# # Example
+# > aux-git-root
+# C:\workspace2\auxutilities
 export def aux-git-root [path?: string] {
   let target = ($path | default $env.PWD)
   let result = (^git -C $target rev-parse --show-toplevel | complete)
@@ -16,6 +20,10 @@ export def aux-git-root [path?: string] {
 }
 
 # Current branch name. Empty on a detached HEAD.
+#
+# # Example
+# > aux-git-branch
+# main
 export def aux-git-branch [path?: string] {
   let target = ($path | default $env.PWD)
   let result = (^git -C $target branch --show-current | complete)

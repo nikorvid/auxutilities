@@ -6,7 +6,7 @@ Shared utilities for development tasks on this Windows machine. Load the library
 use 'C:\workspace2\auxutilities\mod.nu' *
 ```
 
-All public commands are `aux-` prefixed so a glob import cannot shadow Nushell builtins. `INDEX.md` is the command catalog — check it before assuming a utility exists.
+All public commands are `aux-` prefixed so a glob import cannot shadow Nushell builtins. `INDEX.md` is the command catalog — check it before assuming a utility exists. When you know the task but not the command, start with `snippets/README.md` (task → command recipes) or `examples/` (runnable scripts); `docs/README.md` maps the documentation.
 
 ## Discovering the environment
 

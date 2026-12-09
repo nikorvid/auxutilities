@@ -85,6 +85,10 @@ export def aux-file-normalize [path: string, ending: string = "lf", --dry-run] {
 }
 
 # Collapse runs of whitespace to one space and trim the ends.
+#
+# # Example
+# > aux-text-squeeze "  a   b \n c "
+# a b c
 export def aux-text-squeeze [text: string] {
   ($text | str replace --all --regex '\s+' ' ' | str trim)
 }
@@ -129,6 +133,10 @@ def text-source [path: string] {
 # The file is streamed, so a large log does not have to fit in memory;
 # `--max-kb` (default 2048, `0` = no limit) is the guard against pointing it at
 # something enormous by accident.
+#
+# # Example
+# > aux-text-lines logs/build.txt | first 2
+# ["Starting build" "OK"]
 export def aux-text-lines [path: string, --max-kb: int = 2048] {
   if not ($path | path exists) {
     error make { msg: $"no such file: ($path)" }

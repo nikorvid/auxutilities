@@ -3,6 +3,10 @@
 const ucrt_bin = 'C:\msys64\ucrt64\bin'
 
 # Path to MSYS2's UCRT toolchain, which supplies the GNU linker.
+#
+# # Example
+# > aux-rust-path
+# C:\msys64\ucrt64\bin
 export def aux-rust-path [] {
   if ($ucrt_bin | path exists) {
     $ucrt_bin
