@@ -68,3 +68,7 @@ example.
 ## Packaging / skills
 
 `INDEX.md` is the stable reference an agent skill should point to. `SKILL.md` is the skill body, installable as a skill in its own right; update it when the catalog changes. The repo is plain files, so it can be zipped, published, or git-installed without changing the layout.
+
+## License
+
+MIT — see [LICENSE](LICENSE).

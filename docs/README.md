@@ -46,6 +46,7 @@ auxutilities/
 ├── SKILL.md               skill body; points at INDEX.md and the docs
 ├── README.md              layout, quick start, how to add a command
 ├── DEPENDENCIES.md        external tools, install steps, Windows caveats
+├── LICENSE                MIT
 ├── docs/                  this directory: architecture, audit, session diagram
 ├── utilities/             one module per command group + internal.nu helpers
 ├── scripts/               PowerShell backends (win32, process) and tooling
