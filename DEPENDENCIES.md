@@ -24,7 +24,7 @@ keeps working. `degrade` means a fallback path still works.
 | `netstat.exe` | `port` | `aux-port-check`, `aux-wait-for-port` | `raise` - never reports a port free when the tool itself failed |
 | `taskkill.exe` | `process` | `aux-process-stop-name` (real stop only), `aux-process-stop-tree` (real stop only) | `raise` on a real stop; `degrade` for `--dry-run` and `aux-process-find`, `aux-process-children`, `aux-process-tree`, `aux-webview-children`, which are native |
 | `magick` (ImageMagick) | `screenshot` | `aux-shot-diff` | `raise` with an install hint; `degrade` for `aux-shot-accept`, which never calls it |
-| none | `native` | `aux-grep`, `aux-grep-count`, `aux-file-excerpt`, `aux-file-normalize`, `aux-text-*`, `aux-file-backup`, `aux-log-*`, `aux-catalog*`, `aux-find-command`, `aux-asset-lint`, `aux-project-root`, `aux-tool-check`, `aux-deps-check`, `aux-semver-compare`, `aux-shot-accept`, the `aux-with-*`/`aux-rust-path` helpers, the tooling lane below and `aux-hello` | row only - no external tool is involved |
+| none | `native` | `aux-grep`, `aux-grep-count`, `aux-file-excerpt`, `aux-file-normalize`, `aux-text-*`, `aux-file-backup`, `aux-log-*`, `aux-catalog*`, `aux-find-command`, `aux-asset-lint`, `aux-project-root`, `aux-tool-check`, `aux-deps-check`, `aux-semver-compare`, `aux-shot-accept`, the `aux-with-*`/`aux-rust-path` helpers and the tooling lane below | row only - no external tool is involved |
 
 ### Needs no external tool
 

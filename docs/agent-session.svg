@@ -158,8 +158,8 @@
     <text class="m chip" x="983"  y="431" text-anchor="middle">aux-with-path</text>
     <rect x="1055" y="414" width="117" height="26" rx="7" fill="#ffffff" stroke="#4f46e5" stroke-opacity=".3"/>
     <text class="m chip" x="1113.5" y="431" text-anchor="middle">aux-deps-check</text>
-    <rect x="1188" y="414" width="84"  height="26" rx="7" fill="#ffffff" stroke="#4f46e5" stroke-opacity=".3"/>
-    <text class="m chip" x="1230" y="431" text-anchor="middle">aux-hello</text>
+    <rect x="1188" y="414" width="144" height="26" rx="7" fill="#ffffff" stroke="#4f46e5" stroke-opacity=".3"/>
+    <text class="m chip" x="1260" y="431" text-anchor="middle">aux-semver-compare</text>
   </g>
 
   <!-- G3 Git & text -->

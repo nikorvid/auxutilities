@@ -68,7 +68,9 @@ export def main [
     let elapsed = (((date now) - $started) / 1ms | math round | into int)
 
     if $received.timed_out {
-      job kill $job_id
+      # The child can finish between the recv deadline and this kill; killing a
+      # job that already ended raises, and a timeout must still be reported.
+      try { job kill $job_id } catch { }
       $failed += 1
       print $"FAIL  ($display)  ($elapsed)ms  \(timeout after ($timeout)s\)"
       continue

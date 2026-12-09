@@ -104,6 +104,25 @@ let failure = (try {
         assert-equal ($nested.stdout | str trim) 'nested' "nested run captures stdout"
         try { job kill $nested_job } catch { }
 
+        # The timeout branch inside a job: the killed job must still deliver a
+        # record to the current job, not to the root thread.
+        let nested_slow_tag = (random int)
+        let nested_slow_job = (job spawn --auto-kill {
+            (aux-run [$exe -c 'sleep 5sec'] --timeout 1) | job send 0 --tag $nested_slow_tag
+          })
+        let nested_slow = (try { job recv --tag $nested_slow_tag --timeout 30sec } catch { 'TIMEOUT' })
+        assert-true (($nested_slow | describe) =~ '^record') "nested timeout returns a record"
+        assert-equal $nested_slow.timed_out true "nested timeout is reported"
+        assert-equal $nested_slow.exit (-1) "nested timeout exit is -1"
+        try { job kill $nested_slow_job } catch { }
+
+        # --- timeout boundary: finishing near the deadline never raises ------
+
+        for delay in ['800ms' '950ms' '1000ms' '1050ms'] {
+            let near = (aux-run [$exe -c $"sleep ($delay)"] --timeout 1)
+            assert-equal (($near.timed_out | describe)) 'bool' $"timeout boundary ($delay) returns a record"
+        }
+
         # --- raises --------------------------------------------------------
 
         assert-raises { aux-run [] } --match 'must not be empty' "empty cmd raises"

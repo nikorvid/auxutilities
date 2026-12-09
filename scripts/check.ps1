@@ -67,7 +67,11 @@ $repoRoot = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 $nu = Get-Command nu -ErrorAction SilentlyContinue
 if (-not $nu) { throw 'nu is not on PATH; install Nushell first' }
 $catalogScript = "use '$repoRoot\mod.nu' *; (aux-catalog-check --no-fail) | to json --raw"
-$syntaxScript = "use '$repoRoot\mod.nu' *; let f = ((glob utilities/*.nu) ++ (glob tests/*.nu)); {files: (`$f | length), diagnostics: (aux-nu-check `$f)} | to json --raw"
+# syntax covers every .nu the repo ships. templates/test.nu is deliberately
+# excluded: it is a placeholder whose `use` points at a module that does not
+# exist yet, so aux-nu-check reports "Module not found" by design (the
+# templates lane owns that fix). The other templates are checked.
+$syntaxScript = "use '$repoRoot\mod.nu' *; let f = ((glob utilities/*.nu) ++ (glob tests/*.nu) ++ (glob examples/*.nu) ++ (glob snippets/*.nu) ++ (glob templates/*.nu | where { |p| (`$p | path basename) != 'test.nu' }) ++ ['mod.nu']); {files: (`$f | length), diagnostics: (aux-nu-check `$f)} | to json --raw"
 $namesScript = "use '$repoRoot\mod.nu' *; (aux-name-check ((glob snippets/*.nu) ++ (glob examples/*.nu) ++ (glob docs/*.md) ++ ['SKILL.md' 'AGENTS.md' 'README.md'])) | to json --raw"
 $samplesScript = "use '$repoRoot\mod.nu' *; (aux-doc-samples ((glob docs/*.md) ++ ['SKILL.md' 'README.md' 'AGENTS.md'])) | to json --raw"
 $samplesProbe = "use '$repoRoot\mod.nu' *; (scope commands | where name == 'aux-doc-samples' | length)"
@@ -117,15 +121,22 @@ function Get-LastLine([string]$text) {
 # Run a native command and capture stdout+stderr and its exit code. With
 # $ErrorActionPreference = 'Stop', `2>&1` turns a native stderr line into a
 # terminating NativeCommandError, so relax it for the duration of the call.
-function Invoke-Native([string[]]$argv) {
+#
+# -DiscardStderr is for commands that write structured data to stdout only
+# (`git status --porcelain`): a warning on stderr must not crash the run or be
+# parsed as a path, so stderr is dropped and the exit code still decides.
+function Invoke-Native([string[]]$argv, [switch]$DiscardStderr) {
     $old = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
     try {
         if ($argv.Count -gt 1) {
-            $text = & $argv[0] @($argv[1..($argv.Count - 1)]) 2>&1 | Out-String
+            $arguments = @($argv[1..($argv.Count - 1)])
+            if ($DiscardStderr) { $text = & $argv[0] @arguments 2>$null | Out-String }
+            else { $text = & $argv[0] @arguments 2>&1 | Out-String }
         }
         else {
-            $text = & $argv[0] 2>&1 | Out-String
+            if ($DiscardStderr) { $text = & $argv[0] 2>$null | Out-String }
+            else { $text = & $argv[0] 2>&1 | Out-String }
         }
         $code = $LASTEXITCODE
     }
@@ -292,7 +303,7 @@ try {
         Add-Result $section 'SKIP' "blocked by $blocker" '-'
     }
     else {
-        Start-Section 'syntax       (aux-nu-check utilities\*.nu tests\*.nu)'
+        Start-Section 'syntax       (aux-nu-check mod.nu + repo *.nu)'
         $sw = [Diagnostics.Stopwatch]::StartNew()
         $r = Invoke-Native -argv @($nu.Source, '-c', $syntaxScript)
         $output = $r.Text
@@ -314,7 +325,7 @@ try {
             $files = $report.files
             if ($errors.Count -eq 0) {
                 Stop-Section 'PASS' $time
-                Add-Result $section 'PASS' "aux-nu-check utilities/*.nu tests/*.nu: 0 errors in $files file(s)" $time
+                Add-Result $section 'PASS' "aux-nu-check mod.nu + utilities/tests/examples/snippets/templates *.nu: 0 errors in $files file(s)" $time
             }
             else {
                 Stop-Section 'FAIL' $time
@@ -325,7 +336,7 @@ try {
                     $msg = (($_.message -split "`r?`n")[0]).Trim()
                     Say "    $($_.file): $msg"
                 }
-                Add-Result $section 'FAIL' "aux-nu-check utilities/*.nu tests/*.nu: $($errors.Count) error(s) in $files file(s)" $time
+                Add-Result $section 'FAIL' "aux-nu-check mod.nu + utilities/tests/examples/snippets/templates *.nu: $($errors.Count) error(s) in $files file(s)" $time
                 $failed = $true
                 $blocker = 'syntax'
             }
@@ -521,8 +532,9 @@ try {
     }
     else {
         Start-Section 'working tree (git status --porcelain)'
-        $gitPaths = @(& git status --porcelain)
-        $code = $LASTEXITCODE
+        $r = Invoke-Native -argv @('git', 'status', '--porcelain') -DiscardStderr
+        $code = $r.Code
+        $gitPaths = @($r.Text -split "`r?`n" | Where-Object { $_.Trim() -ne '' })
         if ($code -ne 0) {
             Stop-Section 'FAIL' '-'
             Add-Result $section 'FAIL' "git status --porcelain: exit $code" '-'

@@ -1,10 +1,12 @@
 # Checking the `nu` code samples in Markdown documentation.
 #
-# Extract the fenced blocks tagged `nu`, run each in a fresh Nushell, and report
-# one result per block. A non-zero exit is data, not an exception; `--fail`
-# turns any failing block into a single raise so a docs check can gate CI.
+# Extract the fenced Nushell blocks (`nu`, `nushell`, or a `nu ...` info
+# string), run each in a fresh Nushell, and report one result per block. A
+# non-zero exit is data, not an exception; `--fail` turns any failing block into
+# a single raise so a docs check can gate CI.
 
 use run.nu [aux-run]
+use internal.nu [fence-language open-text]
 
 # Repository root, from this module's location: docs samples are written to be
 # run from the root.
@@ -31,8 +33,9 @@ const sample_timeout = 60
 # Skip rules, deliberately conservative — running a sample full of placeholders
 # would report a failure that is really an incomplete example:
 #   - any line contains `# skip-check`;
-#   - a placeholder token such as `<path>` (an angle-bracket word; Nushell type
-#     annotations like `list<string>` are not placeholders and do not match);
+#   - a placeholder token such as `<path>` or `<PID>` (an angle-bracket word,
+#     case-insensitive; Nushell type annotations like `list<string>` are not
+#     placeholders and do not match);
 #   - a line whose trimmed content is exactly `...`;
 #   - a line ending in the ellipsis character `…`.
 #
@@ -66,7 +69,11 @@ export def aux-doc-samples [
       error make { msg: $"aux-doc-samples: not a file: ($path)" }
     }
 
-    let blocks = (nu-blocks (open --raw $path | lines))
+    let text = (open-text $path)
+    if $text == null {
+      error make { msg: $"aux-doc-samples: not readable text: ($path)" }
+    }
+    let blocks = (nu-blocks ($text | lines))
     for item in $blocks {
       let reason = (skip-reason $item.code)
       if $reason != null {
@@ -121,12 +128,13 @@ export def aux-doc-samples [
   $report
 }
 
-# The `nu` fenced blocks of a Markdown file, numbered in order.
+# The Nushell fenced blocks of a Markdown file, numbered in order.
 #
-# Opening fence must be ```` ```nu ```` on its own (trailing whitespace is
-# fine); a longer info string (`nu-whatever`) is a different language and is
-# ignored. The block ends at the next line starting with three backticks. An
-# unterminated fence yields no block — a truncated document is not a sample.
+# Opening fences are recognised by `internal.nu`'s `fence-language`, the same
+# rule `aux-name-check` uses: `nu`, `nushell`, or a `nu ...` info string. Other
+# languages (`sh`, `js`, `nu-whatever`) are ignored. The block ends at the next
+# line starting with three backticks. An unterminated fence yields no block — a
+# truncated document is not a sample.
 def nu-blocks [lines: list<string>] {
   mut blocks = []
   mut code = []
@@ -136,7 +144,7 @@ def nu-blocks [lines: list<string>] {
   for line in $lines {
     let t = ($line | str trim)
     if not $open {
-      if ($t =~ '^```nu$') {
+      if ((fence-language $t) == 'nu') {
         $open = true
         $code = []
         $number += 1
@@ -161,9 +169,10 @@ def skip-reason [code: string] {
   if ($code | str contains '# skip-check') {
     return 'skip: # skip-check'
   }
-  # `<path>`, `<name>` and friends. The lookbehind keeps type annotations such
-  # as `list<string>` and `record<a: int>` from counting as placeholders.
-  if ($code =~ '(?<![\w])<[a-z][a-z0-9 ._-]*>') {
+  # `<path>`, `<PID>` and friends. Matching is case-insensitive, and the
+  # lookbehind keeps type annotations such as `list<string>` and
+  # `record<a: int>` from counting as placeholders.
+  if ($code =~ '(?i)(?<![\w])<[a-z][a-z0-9 ._-]*>') {
     return 'skip: placeholder'
   }
   if ($code | lines | any { |line| ($line | str trim) == '...' }) {

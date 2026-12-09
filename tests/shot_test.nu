@@ -38,6 +38,11 @@ assert-raises { aux-shot-accept $baseline $baseline } --match 'same file'
 assert-raises { aux-shot-accept $baseline ($dir | path join 'nope.png') } --match 'not found'
 assert-raises { aux-shot-accept ($dir + '\') $candidate } --match 'must name a file'
 
+# A directory is not an image: name it rather than letting magick/nushell fail
+# with an I/O error that does not say which argument was wrong.
+assert-raises { aux-shot-diff $dir $candidate } --match 'not a file'
+assert-raises { aux-shot-accept ($dir | path join 'made.png') $dir } --match 'candidate is not a file'
+
 # --- parent handling: no silent recursive mkdir ---
 
 let missing_parent = ($dir | path join 'absent' 'baseline.png')

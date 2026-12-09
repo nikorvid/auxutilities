@@ -123,7 +123,16 @@ export def aux-asset-lint [dir?: string, --max-kb: int = 4096] {
   # skipped extension) and anything under a hidden directory. Two glob
   # exclusions cannot express this: `**/.*/**` also drops a hidden *file*,
   # which the linter has always reported on.
-  let candidates = (do -i { glob $pattern --exclude (prune-dirs) } | default []
+  # A walk that fails must not look like a clean tree: `do -i` here would turn
+  # an unreadable root into "0 issues". The root itself is validated above, so a
+  # glob failure is a real error and names the directory being walked.
+  let walked = (try {
+      glob $pattern --exclude (prune-dirs)
+    } catch { |err|
+      error make { msg: $"could not walk ($root): ($err.msg)" }
+    })
+
+  let candidates = ($walked
     | where { |p|
         let rel = ($p | path relative-to $root)
         let ext = ((($rel | path parse).extension) | default '' | str lowercase)
@@ -143,9 +152,10 @@ export def aux-asset-lint [dir?: string, --max-kb: int = 4096] {
         }
       } catch { |err|
         # A file that cannot be read is a finding, not a reason to abandon the
-        # rest of the tree.
+        # rest of the tree. The bare `$err.msg` can be "I/O error", which names
+        # nothing, so the detail says what was attempted.
         print -e $"aux-asset-lint: skipped ($path): ($err.msg)"
-        [{file: $path, rule: "unreadable", detail: ($err.msg | default "could not read")}]
+        [{file: $path, rule: "unreadable", detail: $"could not read: ($err.msg | default 'unknown error')"}]
       }
     }
   | flatten

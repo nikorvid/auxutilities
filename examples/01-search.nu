@@ -1,7 +1,8 @@
 #!/usr/bin/env nu
 
 # Demonstrates file search and command discovery: aux-grep, aux-grep-count,
-# aux-file-excerpt, aux-catalog, aux-find-command and aux-catalog-check.
+# aux-file-excerpt, aux-catalog, aux-find-command, aux-catalog-check and
+# aux-project-root.
 # README: 01-search.nu — grep a fixture tree, pull edit anchors, and discover commands.
 # Parse-time form of `$env.FILE_PWD`, so the example runs from any directory.
 const here = (path self | path dirname)
@@ -40,7 +41,7 @@ print '== aux-catalog-check: INDEX.md and the loaded commands agree =='
 let drift = (aux-catalog-check --no-fail)
 print {problems: ($drift | length)}
 
-print '== aux-hello: the library smoke test =='
-aux-hello 'agent' | print
+print '== aux-project-root: find the repository from any directory =='
+aux-project-root | path relative-to $repo | print
 
 rm -rf $root

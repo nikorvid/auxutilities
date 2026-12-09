@@ -5,7 +5,7 @@ description: Reusable Nushell utilities for software-development tasks. Use inst
 
 # auxutilities
 
-Shared Nushell utilities for agent-driven software development: 49 `aux-`-prefixed commands.
+Shared Nushell utilities for agent-driven software development: 48 `aux-`-prefixed commands.
 
 ## Start here
 

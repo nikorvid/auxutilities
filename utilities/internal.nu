@@ -58,6 +58,21 @@ export def glob-root [path: string] {
   escape-glob ($trimmed | if ($trimmed | is-empty) { '/' } else { $in })
 }
 
+# The language of a Markdown opening fence, or null when the line does not open
+# a Nushell block.
+#
+# Canonical across the checkers: `nu` and `nushell` are the same language, and
+# an info string that starts with `nu` followed by whitespace (`nu title=...`)
+# is still a Nushell sample. A different language such as `nu-whatever`, `sh`
+# or `js` returns null. Both `aux-name-check` and `aux-doc-samples` call this,
+# so a document cannot be scanned by one and ignored by the other.
+export def fence-language [line: string] {
+  let trimmed = ($line | str trim)
+  if not ($trimmed | str starts-with '```') { return null }
+  let info = ($trimmed | str substring 3.. | str trim)
+  if ($info == 'nushell') or ($info =~ '^nu(\s|$)') { 'nu' } else { null }
+}
+
 # True when a string looks like UTF-16LE decoded as UTF-8: every character at
 # an odd offset is NUL and every character at an even offset is ASCII.
 def looks-like-utf16le [text: string] {

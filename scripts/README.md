@@ -63,11 +63,11 @@ The pre-push gate. From the repository root it runs eight sections in order:
 | 1 | `tests` | `nu tests\run-tests.nu` | exit 0; detail is the suite's summary line |
 | 2 | `examples` | `nu examples\run-all.nu` | exit 0; detail is the `N examples + coverage` line |
 | 3 | `catalogue` | `aux-catalog-check` (`INDEX.md` vs loaded commands) | 0 findings |
-| 4 | `syntax` | `aux-nu-check` over `utilities\*.nu` and `tests\*.nu` | no `Error` diagnostics; detail is `N errors in M file(s)` |
+| 4 | `syntax` | `aux-nu-check` over `mod.nu`, `utilities\*.nu`, `tests\*.nu`, `examples\*.nu`, `snippets\*.nu` and `templates\*.nu` (except `templates/test.nu`, a placeholder whose `use` names a module that does not exist yet) | no `Error` diagnostics; detail is `N errors in M file(s)` |
 | 5 | `names` | `aux-name-check` over `snippets\*.nu`, `examples\*.nu`, `docs\*.md`, `SKILL.md`, `AGENTS.md`, `README.md` | no unknown `aux-` names; detail is `checked N, unknown K` |
 | 6 | `samples` | `aux-doc-samples` over `docs\*.md`, `SKILL.md`, `README.md`, `AGENTS.md` | no `fail` status; detail is `N sample(s), K failed, S skipped`. Reports `SKIP (aux-doc-samples not yet built)` if the command is absent |
 | 7 | `fixtures` | `scripts\make-fixtures.ps1 -Verify` against `tests\fixtures` | every fixture matches; detail is `7/7 fixtures match` |
-| 8 | `working tree` | `git status --porcelain` | no uncommitted paths; detail is `clean` or `N uncommitted path(s)` |
+| 8 | `working tree` | `git status --porcelain` (captured through the same `Invoke-Native` helper as the other sections; stderr is discarded so a git warning cannot crash the run or be read as a path) | no uncommitted paths; detail is `clean` or `N uncommitted path(s)` |
 
 Every section reports what it ran, and a failing section prints `first: ...`
 with its first real diagnostic (a `FAIL` line, finding, unknown name, bad

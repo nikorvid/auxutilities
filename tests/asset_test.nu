@@ -62,3 +62,30 @@ mkdir $big
 assert-equal ((aux-asset-lint $big --max-kb 0) | where rule == 'size' | length) 1 "size budget enforced"
 
 assert-raises { aux-asset-lint ($env.TEMP | path join 'auxutilities-does-not-exist') } --match 'no such directory'
+
+# A file the OS refuses to hand over must surface as an `unreadable` finding,
+# not a silent "clean" and not an aborted walk. Windows needs an explicit deny
+# ACE; a host without icacls skips this block.
+let denied_dir = ($env.TEMP | path join 'auxutilities-asset-denied')
+do -i { rm -rf $denied_dir }
+mkdir $denied_dir
+let denied = ($denied_dir | path join 'denied.png')
+cp ($fixtures | path join 'pot.png') $denied
+let has_icacls = (not ((which icacls | where { |r| not ($r.path | is-empty) }) | is-empty))
+if $has_icacls {
+    ^icacls $denied /deny ($env.USERNAME + ':(R)') | ignore
+    let rows = (aux-asset-lint $denied_dir)
+    assert-equal (($rows | where rule == 'unreadable' and file =~ 'denied\.png') | length) 1 "an unreadable file is a finding"
+    assert-true ((($rows | where rule == 'unreadable') | get 0.detail) =~ 'could not read') "the unreadable detail says what failed"
+    ^icacls $denied /remove:d $env.USERNAME | ignore
+}
+
+# The test runner has no teardown: an assertion above that fails skips this
+# block and leaves the trees behind, which is the price of no `finally`. On a
+# green run every directory this file created is gone.
+for temp in [$root $bracket $big $denied_dir] {
+    if ($temp | path exists) {
+        rm -rf $temp
+    }
+}
+assert-equal ((($root | path exists) or ($bracket | path exists) or ($big | path exists) or ($denied_dir | path exists))) false "no temp directory left behind"

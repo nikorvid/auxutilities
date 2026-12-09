@@ -3,7 +3,7 @@
 use _assert.nu *
 use ../utilities/ps.nu *
 
-let dir = ([$env.TEMP $"aux-ps-test-($nu.pid)"] | path join)
+let dir = ([$env.TEMP $"demo-ps-test-($nu.pid)"] | path join)
 mkdir $dir
 
 def write-body [dir: string, name: string, body: string] {
@@ -62,6 +62,17 @@ try {
     assert-true ($slow.duration_ms >= 500) "timeout waited"
     assert-true ($slow.duration_ms < 15000) "timeout did not hang"
 
+    # --- a job-wrapped timeout inside another job returns, never hangs ----
+    let nested_tag = (random int)
+    let nested_job = (job spawn --auto-kill {
+        (aux-ps ([$dir 'sleep.ps1'] | path join) --timeout 1) | job send 0 --tag $nested_tag
+      })
+    let nested = (try { job recv --tag $nested_tag --timeout 30sec } catch { 'TIMEOUT' })
+    assert-true (($nested | describe) =~ '^record') "nested aux-ps timeout returns a record"
+    assert-equal $nested.timed_out true "nested aux-ps timeout is reported"
+    assert-equal $nested.exit (-1) "nested aux-ps timeout exit is -1"
+    try { job kill $nested_job } catch { }
+
     # --- only bad paths raise ---
     assert-raises { aux-ps ([$dir 'missing.ps1'] | path join) } --match 'not found'
     assert-raises { aux-ps ([$dir 'notes.txt'] | path join) } --match 'not a .ps1'
@@ -79,3 +90,4 @@ try {
 }
 
 rm -rf $dir
+print 'ps tests: aux-ps ok'

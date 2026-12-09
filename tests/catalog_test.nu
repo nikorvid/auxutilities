@@ -5,7 +5,7 @@ use ../utilities/catalog.nu *
 
 let catalog = (aux-catalog)
 assert-true (($catalog | length) >= 20) "catalog size"
-assert-equal ($catalog | get 0.command) "aux-hello" "first command"
+assert-equal (($catalog | where command == 'aux-grep' | length)) 1 "aux-grep catalogued"
 
 let found = (aux-find-command "screenshot")
 assert-true (($found | length) >= 1) "found screenshot"

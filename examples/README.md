@@ -29,7 +29,7 @@ dialog fixture is dismissed by stopping the fixture process, not by posting
 
 | Script | Demonstrates | Commands |
 | --- | --- | --- |
-| `01-search.nu` | grep a fixture tree, pull edit anchors, discover commands | `aux-grep`, `aux-grep-count`, `aux-file-excerpt`, `aux-catalog`, `aux-find-command`, `aux-catalog-check`, `aux-hello` |
+| `01-search.nu` | grep a fixture tree, pull edit anchors, discover commands | `aux-grep`, `aux-grep-count`, `aux-file-excerpt`, `aux-catalog`, `aux-find-command`, `aux-catalog-check`, `aux-project-root` |
 | `02-git.nu` | inspect a throwaway repo and probe the toolchain | `aux-git-root`, `aux-git-branch`, `aux-git-changed`, `aux-git-log`, `aux-project-root`, `aux-tool-check`, `aux-semver-compare`, `aux-deps-check`, `aux-with-path`, `aux-rust-path`, `aux-with-rust-env` |
 | `03-process-port.nu` | inspect a self-hosted process and its owned port | `aux-process-find`, `aux-process-children`, `aux-process-tree`, `aux-webview-children`, `aux-process-stop-name` (dry run), `aux-process-stop-tree` (dry run), `aux-port-check`, `aux-wait-for-port` |
 | `04-log.nu` | parse engine and DMD logs, errors only | `aux-log-parse` (engine, d, auto, piped), `aux-log-errors` |
@@ -54,7 +54,7 @@ nu coverage.nu
 
 The check reads executable lines only (comment lines are skipped, so a name in
 a header comment does not count) and ignores fixture directory names. Current
-state: **49/49 commands covered, no exceptions.**
+state: **48/48 commands covered, no exceptions.**
 
 If a future command truly cannot be demonstrated without a live desktop or
 ImageMagick, add it to `exceptions` in `coverage.nu` and explain why here.

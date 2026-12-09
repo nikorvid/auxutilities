@@ -22,7 +22,6 @@ No command calls Coreutils. The external tools are `git`, `powershell`/`pwsh`, `
 
 | Command | Module | Signature | Description |
 | --- | --- | --- | --- |
-| `aux-hello` | `utilities/example.nu` | `[name: string = "world"]` | Smoke-test example: greet a name. Replace with a real utility. |
 | `aux-deps-check` | `utilities/deps.nu` | `[--only: list<string> = []]` | Every external tool as `{name, found, path, capabilities, used_by, core}`; filter by capability (`git`, `process`, `port`, `win32`, `screenshot`, `native`); missing/install hints for the selection; an absent tool is a row, never an error. |
 | `aux-semver-compare` | `utilities/deps.nu` | `[a: string, b: string]` | Compare dotted numeric versions numerically; returns -1, 0 or 1. |
 | `aux-project-root` | `utilities/project.nu` | `[marker: string = ".git", path?: string]` | Walk up from `path` to the nearest directory containing `marker`; null when absent. |

@@ -7,9 +7,9 @@
 # Scan rule (one rule, so it is easy to predict):
 # - Comment lines are skipped everywhere: a line whose trimmed form starts with
 #   `#`.
-# - A `.md` file is scanned only inside fenced ```nu blocks. Prose, headings and
-#   other fences (`sh`, `powershell`, ...) are ignored, because they are not
-#   Nushell code.
+# - A `.md` file is scanned only inside fenced Nushell blocks (`nu`, `nushell`,
+#   or a `nu ...` info string). Prose, headings and other fences (`sh`,
+#   `powershell`, ...) are ignored, because they are not Nushell code.
 # - Every other file is scanned line by line, comments excluded.
 #
 # Names are matched as whole tokens, `\baux-[a-z0-9-]+\b`, so `aux-grep` is not
@@ -17,7 +17,7 @@
 # Each file reports a name once, at its first line.
 
 use catalog.nu [aux-catalog]
-use internal.nu [open-text]
+use internal.nu [fence-language open-text]
 
 # Keep only the lines inside ```nu fences, with their original 1-based numbers.
 def markdown-nu-lines [rows: list<record>] {
@@ -28,7 +28,7 @@ def markdown-nu-lines [rows: list<record>] {
     if ($trimmed | str starts-with '```') {
       if $in_nu {
         $in_nu = false
-      } else if ($trimmed | str starts-with '```nu') {
+      } else if ((fence-language $trimmed) == 'nu') {
         $in_nu = true
       }
       continue

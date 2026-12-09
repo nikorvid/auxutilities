@@ -12,6 +12,8 @@ mkdir $dir
 let sample = ($dir | path join 'sample.md')
 let skips = ($dir | path join 'skips.md')
 let plain = ($dir | path join 'plain.md')
+let nushell = ($dir | path join 'nushell.md')
+let bom = ($dir | path join 'bom.md')
 
 r#'
 # sample
@@ -50,6 +52,14 @@ print 1
 ```nu
 print "truncated" …
 ```
+
+```nu
+Get-Process <PID>
+```
+
+```nu
+cd <PATH>
+```
 '# | save --force $skips
 
 r#'
@@ -59,6 +69,30 @@ r#'
 console.log("not nushell")
 ```
 '# | save --force $plain
+
+r#'
+# fence spelling
+
+```nushell
+print "nushell fence"
+```
+
+```nu title="demo"
+print "nu info fence"
+```
+
+```nushell
+aux-nushell-bogus
+```
+'# | save --force $nushell
+
+# A UTF-8 BOM immediately before the opening fence: a raw `lines` reads the
+# BOM as part of the fence and misses the block.
+[
+    ("\u{FEFF}" + '```nu')
+    'print "bom ok"'
+    '```'
+] | str join (char nl) | save --raw --force $bom
 
 let failure = (try {
         # --- one pass, one fail, one skip, non-nu fence untouched ----------
@@ -93,11 +127,12 @@ let failure = (try {
 
         let skip_report = (aux-doc-samples [$skips])
         assert-equal $skip_report.checked 0 "skip-rule file runs nothing"
-        assert-equal $skip_report.skipped 3 "all three skip rules fire"
+        assert-equal $skip_report.skipped 5 "all five skip blocks are excluded"
         let reasons = ($skip_report.results | get detail)
         assert-true ($reasons | any { |r| $r =~ 'skip-check' }) "# skip-check is named"
         assert-true ($reasons | any { |r| $r =~ 'bare \.\.\.' }) "bare ... is named"
         assert-true ($reasons | any { |r| $r =~ 'ends in' }) "trailing ellipsis is named"
+        assert-equal (($reasons | where { |r| $r =~ 'placeholder' }) | length) 2 "lowercase and uppercase placeholders both skip"
 
         # --- a file with no nu blocks is a clean zero ----------------------
 
@@ -106,6 +141,18 @@ let failure = (try {
         assert-equal $empty_report.checked 0 "no-fence file checks nothing"
         assert-equal $empty_report.skipped 0 "no-fence file skips nothing"
         assert-equal $empty_report.results [] "no-fence file has no results"
+
+        # --- nushell and `nu ...` fences are executed like `nu` ------------
+        let fence_report = (aux-doc-samples [$nushell])
+        assert-equal $fence_report.checked 3 "nushell and nu-info fences are executed"
+        assert-equal ($fence_report.results | get block) [1 2 3] "fence spellings keep block order"
+        assert-equal ($fence_report.results | where status == 'pass' | length) 2 "valid nushell blocks pass"
+        assert-equal ($fence_report.results | where status == 'fail' | length) 1 "the unknown aux name was actually run"
+
+        # --- a BOM before the opening fence does not hide the block --------
+        let bom_report = (aux-doc-samples [$bom])
+        assert-equal $bom_report.checked 1 "a BOM document still parses"
+        assert-equal ($bom_report.results | get status) ['pass'] "the BOM block runs"
 
         # --- errors --------------------------------------------------------
 

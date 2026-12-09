@@ -4,7 +4,7 @@ How the library is put together, why it is shaped this way, and where a change b
 
 ## Module map
 
-The library is 49 commands in 20 module files under `utilities/` — 19 working groups plus `example.nu` (the `aux-hello` smoke test kept as a template reference). Each file is a Nushell module and `export use`s its commands.
+The library is 48 commands in 19 module files under `utilities/`. Each file is a Nushell module and `export use`s its commands.
 
 | Module | Commands | Owns | Windows-only |
 | --- | --- | --- | --- |
@@ -14,7 +14,6 @@ The library is 49 commands in 20 module files under `utilities/` — 19 working 
 | `deps.nu` | 2 | External-tool resolution report and numeric version comparison. | no (OS-aware) |
 | `dev-env.nu` | 3 | PATH prepending, Rust/MSYS2 environment, the UCRT bin path. | partly (`aux-rust-path` is MSYS2/Windows) |
 | `doccheck.nu` | 1 | Extracting and running the fenced `nu` samples in Markdown docs. | no |
-| `example.nu` | 1 | `aux-hello` smoke test. | no |
 | `git.nu` | 4 | Repo root, branch, porcelain status, recent log. | no (needs `git`) |
 | `log.nu` | 2 | Parsing build/engine logs; error-only filtering. | no |
 | `namecheck.nu` | 1 | Scanning `.nu` files and `.md` fences for `aux-` names the catalogue lacks. | no |

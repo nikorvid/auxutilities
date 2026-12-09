@@ -41,6 +41,18 @@ let md_file = ($fixture | path join 'doc.md')
 
 let missing = ($fixture | path join 'does-not-exist.nu')
 
+# Fence spelling must not change the scan: `nushell` and a `nu ...` info string
+# are the same language as `nu`, in this tool and in aux-doc-samples.
+let nushell_file = ($fixture | path join 'nushell.md')
+[
+    '```nushell'
+    'aux-nushell-bogus'
+    '```'
+    '```nu title="demo"'
+    'aux-info-bogus'
+    '```'
+] | str join (char nl) | save -f $nushell_file
+
 let failure = (try {
         # --- exact value ---------------------------------------------------
         let result = (aux-name-check [$nu_file])
@@ -57,6 +69,12 @@ let failure = (try {
         let markdown = (aux-name-check [$md_file])
         assert-equal $markdown.checked 2 "scans the nu fence only"
         assert-equal $markdown.unknown [{file: $md_file, line: 5, name: 'aux-md-bogus'}] "only the fenced bogus name is reported"
+
+        # --- nushell / nu-info fences are the same language ----------------
+        let nushell = (aux-name-check [$nushell_file])
+        assert-equal $nushell.checked 2 "nushell and nu-info fences are scanned"
+        assert-equal ($nushell.unknown | get name) ['aux-nushell-bogus' 'aux-info-bogus'] "both spellings report their bogus name"
+        assert-equal ($nushell.unknown | get line) [2 5] "each name keeps its line"
 
         # --- raises, with a reason ------------------------------------------
         assert-raises { aux-name-check [$nu_file] --fail } --match 'unknown names' "--fail raises with a summary"

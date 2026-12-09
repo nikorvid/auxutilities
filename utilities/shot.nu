@@ -32,18 +32,28 @@ export def aux-shot-diff [
   candidate: string
   --fuzz: string = "0%"
 ] {
-  require-magick
+  # Validate the arguments before checking for the tool: "image not found" is
+  # more useful than "magick not found" when the path is the actual problem.
   for target in [$baseline $candidate] {
     if not ($target | path exists) {
       error make { msg: $"image not found: ($target)" }
     }
+    if ($target | path type) != 'file' {
+      error make { msg: $"not a file: ($target)" }
+    }
   }
+
+  require-magick
 
   let result = (^magick compare -metric AE -fuzz $fuzz $baseline $candidate null: | complete)
   if $result.exit_code > 1 {
     let why = ($result.stderr | str trim)
     error make {
-      msg: (if ($why | is-empty) { $"magick compare failed (exit ($result.exit_code))" } else { $why })
+      msg: (if ($why | is-empty) {
+          $"magick compare failed (exit ($result.exit_code)): ($baseline) vs ($candidate)"
+        } else {
+          $"($why) — ($baseline) vs ($candidate)"
+        })
     }
   }
 
@@ -51,7 +61,7 @@ export def aux-shot-diff [
   # comparison failed; reporting `changed: false` here would hide a regression.
   let pixels = (try { $result.stderr | str trim | into int } catch { null })
   if $pixels == null {
-    error make { msg: $"magick compare produced no pixel count: ($result.stderr | str trim)" }
+    error make { msg: $"magick compare produced no pixel count for ($baseline) vs ($candidate): ($result.stderr | str trim)" }
   }
 
   {
@@ -103,8 +113,15 @@ export def aux-shot-accept [baseline: string, candidate: string, --mkdir, --dry-
     error make { msg: $"baseline exists and is not a file: ($baseline_abs)" }
   }
 
-  if (($candidate_abs | path parse).extension | str lowercase) == 'png' and not (is-png $candidate_abs) {
-    error make { msg: $"candidate is not a PNG: ($candidate_abs)" }
+  if (($candidate_abs | path parse).extension | str lowercase) == 'png' {
+    let png = (try {
+        is-png $candidate_abs
+      } catch { |err|
+        error make { msg: $"candidate could not be read: ($candidate_abs): ($err.msg)" }
+      })
+    if not $png {
+      error make { msg: $"candidate is not a PNG: ($candidate_abs)" }
+    }
   }
 
   let parent = ($baseline_abs | path dirname)
@@ -113,7 +130,13 @@ export def aux-shot-accept [baseline: string, candidate: string, --mkdir, --dry-
   let would_write = (if not ($baseline_abs | path exists) {
       true
     } else {
-      (open --raw $baseline_abs) != (open --raw $candidate_abs)
+      # A baseline that cannot be read must not be reported as "no write needed".
+      let same = (try {
+          (open --raw $baseline_abs) == (open --raw $candidate_abs)
+        } catch { |err|
+          error make { msg: $"could not compare ($baseline_abs) and ($candidate_abs): ($err.msg)" }
+        })
+      not $same
     })
 
   # Validate the destination plan before either writing or returning a dry run.
@@ -134,6 +157,11 @@ export def aux-shot-accept [baseline: string, candidate: string, --mkdir, --dry-
 
   if not $parent_exists {
     mkdir $parent
+    # `mkdir` reports nothing when it cannot create the directory; without this
+    # check the failure would surface later as a confusing copy error.
+    if not ($parent | path exists) {
+      error make { msg: $"could not create destination directory: ($parent)" }
+    }
   }
 
   # `cp` reports nothing on a refused write, so a read-only baseline would look
