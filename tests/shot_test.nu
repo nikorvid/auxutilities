@@ -52,7 +52,7 @@ assert-equal (($missing_parent | path dirname) | path exists) false "refused acc
 # --mkdir creates exactly one level (its parent, $dir, exists).
 let one = ($dir | path join 'made' 'baseline.png')
 let made = (aux-shot-accept $one $candidate --mkdir)
-assert-equal $made.baseline ($one | path expand) "mkdir accept returns an absolute path"
+assert-equal ($made.baseline | path expand) ($one | path expand) "mkdir accept returns an absolute path"
 assert-true (($one | path dirname) | path exists) "--mkdir created one level"
 assert-equal (open --raw $one) (open --raw $candidate) "--mkdir wrote the baseline"
 

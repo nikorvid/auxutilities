@@ -16,7 +16,10 @@
     The PNGs are produced with System.Drawing (GDI+) because that is how the
     committed bytes were made. GDI+'s PNG encoder is stable on a given Windows
     build but is not guaranteed to be bit-identical across GDI+ versions, so
-    use -Verify (or diff the files) before committing a regeneration.
+    -Verify compares a PNG by its decoded pixels, not its bytes: the property
+    under test is "solid #285AA0, 4x4", and a runner with a different encoder
+    still satisfies it. Truncated and non-PNG fixtures are still compared byte
+    for byte, because their bytes are the point.
 
     Existing files are only rewritten when their bytes differ, so running the
     script twice is a no-op the second time.
@@ -81,6 +84,38 @@ function Get-TextBytes([string]$text) {
     return [Text.UTF8Encoding]::new($false).GetBytes($text)
 }
 
+# True when two PNG byte arrays decode to the same dimensions and pixels.
+#
+# GDI+ chooses its own compression, so two encoders can agree on every pixel and
+# still emit different bytes. Returns false for anything that does not decode —
+# a truncated header or a text file pretending to be a PNG must never pass.
+function Test-SamePixels([byte[]]$left, [byte[]]$right) {
+    $l = $null
+    $r = $null
+    $ls = $null
+    $rs = $null
+    try {
+        $ls = New-Object System.IO.MemoryStream(, $left)
+        $rs = New-Object System.IO.MemoryStream(, $right)
+        $l = [System.Drawing.Bitmap]::FromStream($ls)
+        $r = [System.Drawing.Bitmap]::FromStream($rs)
+        if ($l.Width -ne $r.Width -or $l.Height -ne $r.Height) { return $false }
+        for ($y = 0; $y -lt $l.Height; $y++) {
+            for ($x = 0; $x -lt $l.Width; $x++) {
+                if ($l.GetPixel($x, $y).ToArgb() -ne $r.GetPixel($x, $y).ToArgb()) { return $false }
+            }
+        }
+        return $true
+    }
+    catch { return $false }
+    finally {
+        if ($l) { $l.Dispose() }
+        if ($r) { $r.Dispose() }
+        if ($ls) { $ls.Dispose() }
+        if ($rs) { $rs.Dispose() }
+    }
+}
+
 $pot = New-SolidPngBytes 4 4
 $odd = New-SolidPngBytes 3 2
 $hero = New-SolidPngBytes 8 8
@@ -114,6 +149,15 @@ foreach ($name in $fixtures.Keys) {
         $existing = [IO.File]::ReadAllBytes($path)
         $same = ($existing.Length -eq $bytes.Length) -and
                 ([Convert]::ToBase64String($existing) -eq [Convert]::ToBase64String($bytes))
+        if (-not $same -and $name -like '*.png' -and $existing.Length -gt 33) {
+            # A complete PNG may differ byte-wise because the encoder differs;
+            # the fixture's contract is its pixels, not its compression.
+            $same = Test-SamePixels $existing $bytes
+            if ($same) {
+                Write-Output ("same      {0} (pixels match; encoder bytes differ)" -f $name)
+                continue
+            }
+        }
         if ($same) {
             Write-Output ("same      {0} ({1} bytes)" -f $name, $bytes.Length)
         }

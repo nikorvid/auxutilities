@@ -5,11 +5,14 @@ use ../utilities/project.nu *
 
 # --- walk up from a nested directory ---
 
-let root = ($env.TEMP | path join 'auxutilities-project-test')
+let root = (($env.TEMP | path join 'auxutilities-project-test') | path expand)
 if ($root | path exists) { rm -r $root }
 let nest = ($root | path join 'a' 'b' 'c')
 mkdir $nest
 '' | save --raw --force ($root | path join 'INDEX.md')
+# Re-expand now that the tree exists: the runner's TEMP is an 8.3 short path
+# (`RUNNER~1`), and `path expand` only canonicalises components that exist.
+let root = ($root | path expand)
 
 assert-equal (aux-project-root 'INDEX.md' $nest) $root "walks up to the marker"
 assert-equal (aux-project-root 'INDEX.md' $root) $root "root is its own project"

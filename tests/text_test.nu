@@ -33,9 +33,13 @@ assert-equal ($"($file).old" | path exists) false "swap aside removed"
 let noop = (aux-file-normalize $file 'lf')
 assert-equal $noop.changed false "second pass is a no-op"
 
-# A relative input still reports an absolute path.
-let rel = ($file | path relative-to (pwd) --walk-up)
-let rel_run = (aux-file-normalize $rel 'lf')
+# A relative input still reports an absolute path. Measured from the file's own
+# directory so the relative path stays on one drive: CI checks out to D: while
+# TEMP lives on C:, and `path relative-to` cannot cross roots.
+let rel_run = (do {
+    cd ($file | path dirname)
+    aux-file-normalize ($file | path basename) 'lf'
+})
 assert-equal $rel_run.path ($file | path expand) "relative input yields an absolute path"
 
 aux-file-normalize $file 'crlf' | ignore

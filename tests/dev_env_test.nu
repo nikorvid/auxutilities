@@ -35,8 +35,11 @@ if $has_sys32 {
 assert-raises { aux-with-path 'C:\nope\nope' { 1 } } --match 'not a path'
 
 # A relative entry is expanded before it reaches PATH, so the closure can `cd`
-# out of the directory the relative path was written against.
-let rel_dir = ($env.TEMP | path join 'auxutilities-dev-env-rel')
+# out of the directory the relative path was written against. The scratch
+# directory sits beside the working tree rather than under TEMP: `path
+# relative-to` cannot cross drive roots, and CI checks out to D: while TEMP is
+# on C:.
+let rel_dir = (($env.PWD | path dirname) | path join 'auxutilities-dev-env-rel')
 if ($rel_dir | path exists) { rm -rf $rel_dir }
 mkdir $rel_dir
 let rel = ($rel_dir | path relative-to (pwd) --walk-up)
