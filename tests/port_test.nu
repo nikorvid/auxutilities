@@ -2,47 +2,132 @@
 
 use _assert.nu *
 use ../utilities/port.nu *
+use ../utilities/internal.nu [ps-exe win-exe]
 
-# --- a port nothing is using ---
+# A TCP listener this test owns, so "a port listens" is not a fact about the
+# host. PowerShell binds loopback:0, reports the chosen port + its pid through a
+# JSON file, then sleeps until the test kills it.
 
-let free = (aux-port-check 65123)
-assert-equal $free.listening false "65123 is free"
-assert-equal $free.pid null "free port has no owner"
-assert-equal $free.port 65123 "free port echoes the port"
+let listener_ps = r#'$l = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0)
+$l.Start()
+$p = $l.LocalEndpoint.Port
+@{ port = $p; pid = $PID } | ConvertTo-Json -Compress | Set-Content -Encoding ASCII -Path $env:AUX_PORT_FILE
+Start-Sleep -Seconds 120
+'#
 
-# --- a port Windows itself always listens on ---
+let ps_exe = (ps-exe)
+let taskkill = (win-exe 'taskkill.exe')
+let port_file = ($env.TEMP | path join 'auxutilities-port-test.json')
+if ($port_file | path exists) { rm -f $port_file }
 
-let probes = ([135 445 5040] | each { |p| aux-port-check $p })
-assert-true (($probes | where listening | length) > 0) "a Windows service port listens"
+let pss = $listener_ps
+let job_id = (job spawn --auto-kill {
+    with-env { AUX_PORT_FILE: $port_file } {
+        ^$ps_exe -NoProfile -ExecutionPolicy Bypass -Command $pss | complete | ignore
+    }
+})
 
-let live = ($probes | where listening | first)
-assert-true ($live.pid > 0) "listening port has an owner pid"
-assert-true ($live.process != null) "listening port resolves a process name"
-assert-true (($live.protocol in [TCP UDP])) "listening port reports a protocol"
+# Wait (bounded) for the listener to report its port.
+mut info: any = null
+let bind_deadline = ((date now) + 15sec)
+while ($info == null) and ((date now) < $bind_deadline) {
+    if ($port_file | path exists) {
+        let text = (open --raw $port_file | str trim)
+        if not ($text | is-empty) { $info = ($text | from json) }
+    }
+    if $info == null { sleep 100ms }
+}
 
-# --- waiting ---
+if $info == null {
+    do -i { job kill $job_id }
+    if ($port_file | path exists) { rm -f $port_file }
+    error make { msg: 'test TCP listener did not start within 15s' }
+}
 
-let waited = (aux-wait-for-port $live.port --timeout 2)
-assert-equal $waited.listening true "wait returns at once for a live port"
+# netstat can lag Start() by a few ms; poll rather than race.
+mut live = (aux-port-check $info.port)
+let settle_deadline = ((date now) + 5sec)
+while (not $live.listening) and ((date now) < $settle_deadline) {
+    sleep 100ms
+    $live = (aux-port-check $info.port)
+}
 
-let timed_out = (try { aux-wait-for-port 65123 --timeout 1 --interval 100; 'no-error' } catch { 'raised' })
-assert-equal $timed_out "raised" "wait raises when the port never opens"
+# Pick a port that is actually free right now instead of hardcoding one.
+mut free_port: any = null
+mut tries = 0
+while ($free_port == null) and ($tries < 50) {
+    let candidate = (random int 49152..65535)
+    if ($candidate != $info.port) and (not (aux-port-check $candidate).listening) {
+        $free_port = $candidate
+    }
+    $tries += 1
+}
+if $free_port == null {
+    ^$taskkill /PID $info.pid /F | complete | ignore
+    do -i { job kill $job_id }
+    if ($port_file | path exists) { rm -f $port_file }
+    error make { msg: 'could not find a free high port in 50 attempts' }
+}
 
-# --- validation ---
+# Immutable snapshots: a closure cannot capture a `mut` variable.
+let bound_port = $info.port
+let bound_pid = $info.pid
+let live_snapshot = $live
+let free_snapshot = $free_port
+
+# Run assertions in a closure so teardown happens even when one raises.
+let failure = (try {
+    do {
+        assert-equal $live_snapshot.listening true "own listener is seen as listening"
+        assert-equal $live_snapshot.protocol 'TCP' "own listener is TCP"
+        assert-equal $live_snapshot.port $bound_port "port echoes the bound port"
+        assert-equal $live_snapshot.pid $bound_pid "owner pid resolves"
+        let owner = (ps | where pid == $bound_pid | get 0.name)
+        assert-equal $live_snapshot.process $owner "process name resolves"
+        assert-equal $live_snapshot.address '127.0.0.1' "loopback address is exact"
+
+        let waited = (aux-wait-for-port $bound_port --timeout 2)
+        assert-equal $waited.listening true "wait sees the listener"
+        assert-equal $waited.pid $bound_pid "wait keeps the owner"
+
+        let a = (aux-port-check $bound_port)
+        let b = (aux-port-check $bound_port)
+        assert-equal $a $b "repeated checks agree on the owner"
+
+        let free = (aux-port-check $free_snapshot)
+        assert-equal $free.listening false "chosen free port is free"
+        assert-equal $free.port $free_snapshot "free port echoes the port"
+        assert-equal $free.pid null "free port has no owner"
+        assert-equal $free.process null "free port has no process"
+        assert-equal $free.protocol null "free port has no protocol"
+        assert-equal $free.address null "free port has no address"
+
+        assert-raises { aux-wait-for-port $free_snapshot --timeout 1 --interval 100 } --match 'was not listening'
+    }
+    null
+} catch { |err| ($err.msg? | default 'assertion failed') })
+
+# Teardown: kill the listener process, the job, and the report file.
+^$taskkill /PID $info.pid /F | complete | ignore
+do -i { job kill $job_id }
+if ($port_file | path exists) { rm -f $port_file }
+
+# The port must actually be gone, with no stray process holding it.
+mut gone = (aux-port-check $info.port)
+let gone_deadline = ((date now) + 5sec)
+while $gone.listening and ((date now) < $gone_deadline) {
+    sleep 100ms
+    $gone = (aux-port-check $info.port)
+}
+assert-equal $gone.listening false "listener is gone after teardown"
+
+if not ($failure | is-empty) {
+    error make { msg: $failure }
+}
+
+# --- validation (pure, no host state) ---
 
 assert-raises { aux-port-check 70000 } --match '0\.\.65535'
 assert-raises { aux-port-check -1 } --match '0\.\.65535'
-assert-raises { aux-wait-for-port 65123 --timeout -1 } --match 'timeout must be >= 0'
-assert-raises { aux-wait-for-port 65123 --interval 0 } --match 'interval must be >= 1'
-
-# --- determinism and address shape ---
-
-let a = (aux-port-check $live.port)
-let b = (aux-port-check $live.port)
-assert-equal $a $b "repeated checks agree on the owner"
-
-assert-true ($live.address != null) "listening port reports a bound address"
-assert-true (not ($live.address | str ends-with $":($live.port)")) "address has the port stripped"
-if not ($live.address | str starts-with '[') {
-    assert-true (not ($live.address | str contains ':')) "an IPv4 listener yields a bare dotted address"
-}
+assert-raises { aux-wait-for-port $free_snapshot --timeout -1 } --match 'timeout must be >= 0'
+assert-raises { aux-wait-for-port $free_snapshot --interval 0 } --match 'interval must be >= 1'

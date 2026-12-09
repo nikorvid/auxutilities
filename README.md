@@ -24,7 +24,7 @@ A pack of 41 `aux-`-prefixed Nushell commands for the work agents repeat: file s
 
 ## Dependency
 
-The commands shell out to `git`, `powershell`/`pwsh`, `netstat`, `taskkill` and `magick` (ImageMagick); everything else is Nushell built-ins. Windows binaries are resolved by absolute path from `%SystemRoot%\System32` so a same-named executable in the current directory cannot be executed instead, and a missing tool raises from the command that needs it. `aux-deps-check` reports every tool as a `{name, found, path, used_by, core}` row: `ready` is true when each core tool for this OS resolves, `missing` lists absent core tools, and an absent tool is a row, never an error. `DEPENDENCIES.md` has the per-command breakdown.
+Requires Nushell ≥ 0.106 (tested on 0.117.1). The commands shell out to `git`, `powershell`/`pwsh`, `netstat`, `taskkill` and `magick` (ImageMagick); everything else is Nushell built-ins. Windows binaries are resolved by absolute path from `%SystemRoot%\System32` so a same-named executable in the current directory cannot be executed instead, and a missing tool raises from the command that needs it. `aux-deps-check` reports every tool as a `{name, found, path, used_by, core}` row: `ready` is true when each core tool for this OS resolves and this Nushell meets the floor, `missing` lists absent core tools, and an absent tool is a row, never an error. `DEPENDENCIES.md` has the per-command breakdown.
 
 There is no compiled component: the library is plain Nushell plus two PowerShell scripts. An earlier BetterC D shared library was removed — Nushell has no FFI, so nothing could call it.
 

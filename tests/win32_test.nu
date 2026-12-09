@@ -66,18 +66,45 @@ if not ($windows | is-empty) {
     assert-true (($click.target | columns) | is-not-empty) "click plan resolves a target"
 }
 
+# --- desktop gate: a real run refuses without --yes or the env opt-in ---
+
+if not ($windows | is-empty) {
+    let hwnd = ($windows | first | get hwnd)
+
+    with-env { AUX_ALLOW_DESKTOP_INPUT: '' } {
+        # The refusal must name the action and the resolved target.
+        assert-raises { aux-window-post $hwnd 0 } --match 'aux-window-post: refusing to post 0x0 to .*\(pid \d+\)'
+        assert-raises { aux-menu-click $hwnd 'File>Open' } --match "aux-menu-click: refusing to click menu item 'File>Open' on .*\\(pid \\d+\\)"
+        assert-raises { aux-mouse-click 1 1 } --match 'aux-mouse-click: refusing to click \(1,1\) left on .*\(pid \d+\)'
+        # Dialog validation precedes the gate, so a process without a dialog
+        # still reports "no dialog found" (the gate needs a real modal to reach).
+        assert-raises { aux-dialog-accept 999999 } --match 'no dialog found'
+
+        # The env opt-in counts only when exactly "1".
+        with-env { AUX_ALLOW_DESKTOP_INPUT: 'true' } {
+            assert-raises { aux-window-post $hwnd 0 } --match 'aux-window-post: refusing'
+        }
+
+        # --dry-run never needs the gate.
+        assert-equal ((aux-window-post $hwnd 0 --dry-run).sent) false "dry run ignores the gate"
+    }
+}
+
 # --- opt-in desktop tests ---
 
 if $ui and not ($windows | is-empty) {
-    let hwnd = ($windows | first | get hwnd)
+    # The gate for real actions: either --yes or this variable, for the block.
+    with-env { AUX_ALLOW_DESKTOP_INPUT: '1' } {
+        let hwnd = ($windows | first | get hwnd)
 
-    # WM_NULL is a no-op message; it proves delivery without changing anything.
-    let post = (aux-window-post $hwnd 0)
-    assert-equal $post.action 'window-post' "post action"
-    assert-equal $post.sent true "post WM_NULL to a live window"
+        # WM_NULL is a no-op message; it proves delivery without changing anything.
+        let post = (aux-window-post $hwnd 0)
+        assert-equal $post.action 'window-post' "post action"
+        assert-equal $post.sent true "post WM_NULL to a live window"
 
-    let shot = ($env.TEMP | path join 'auxutilities-win32-test.png')
-    assert-equal (aux-window-screenshot $hwnd $shot) "OK" "screenshot a live window"
-    assert-true (((ls $shot | get 0.size) | into int) > 0) "screenshot is not empty"
-    rm -f $shot
+        let shot = ($env.TEMP | path join 'auxutilities-win32-test.png')
+        assert-equal (aux-window-screenshot $hwnd $shot) "OK" "screenshot a live window"
+        assert-true (((ls $shot | get 0.size) | into int) > 0) "screenshot is not empty"
+        rm -f $shot
+    }
 }

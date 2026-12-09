@@ -7,7 +7,7 @@ use ../utilities/deps.nu *
 
 let result = (aux-deps-check)
 assert-true ((($result | describe) | str starts-with 'record')) "the check returns a record"
-assert-equal (($result | columns | sort)) [install_hints missing ready tools] "top-level keys"
+assert-equal (($result | columns | sort)) [install_hints missing nushell ready tools] "top-level keys"
 
 let expected_tools = ['git' 'magick' 'netstat' 'powershell' 'taskkill']
 assert-equal (($result.tools | get name | sort)) ($expected_tools | sort) "tool list matches the real call sites"
@@ -21,9 +21,22 @@ assert-equal (($result.tools | where { |t| not $t.found } | all { |t| $t.path ==
 assert-equal (($result.tools | all { |t| ($t.used_by | length) > 0 })) true "every tool names its callers"
 assert-equal (($result.tools | get used_by | flatten | where { |name| not ($name | str starts-with 'aux-') })) [] "used_by names aux- commands"
 
-# --- ready is consistent with missing ---
+# --- Nushell version floor ---
 
-assert-equal $result.ready (($result.missing | is-empty)) "ready means no missing core tool"
+assert-equal (($result.nushell | columns | sort)) [meets_min minimum version] "nushell record keys"
+assert-equal $result.nushell.minimum '0.106' "declared minimum is 0.106"
+assert-equal $result.nushell.version ((version).version) "reports the running version"
+assert-equal $result.nushell.meets_min true "this machine meets the floor"
+
+# Numeric comparison, not lexicographic: "0.99" sorts above "0.106" as text.
+assert-true (((aux-semver-compare '0.99' '0.106') == -1)) "0.99 is older than 0.106"
+assert-equal (aux-semver-compare '1.0' '0.117') 1 "1.0 is newer than 0.117"
+assert-equal (aux-semver-compare '0.106' '0.106.0') 0 "trailing .0 does not change the version"
+assert-equal (aux-semver-compare '0.117.1' '0.106') 1 "the running version clears the floor"
+
+# --- ready is consistent with missing and the version floor ---
+
+assert-equal $result.ready (($result.missing | is-empty) and $result.nushell.meets_min) "ready means no missing core tool and a supported Nushell"
 let absent_core = ($result.tools | where { |t| $t.core and (not $t.found) } | get name)
 assert-equal (($result.missing | sort)) ($absent_core | sort) "missing is exactly the absent core tools"
 

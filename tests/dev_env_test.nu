@@ -3,14 +3,43 @@
 use _assert.nu *
 use ../utilities/dev-env.nu *
 
-assert-equal (aux-rust-path) 'C:\msys64\ucrt64\bin' "rust path"
-assert-equal (aux-with-rust-env { $env.PATH | first }) 'C:\msys64\ucrt64\bin' "prepended PATH"
+let msys = 'C:\msys64\ucrt64\bin'
+let sys32 = 'C:\Windows\System32'
+let windows = 'C:\Windows'
 
-# --- aux-with-path ---
+let has_msys = ($msys | path exists)
+let has_sys32 = ($sys32 | path exists)
 
-assert-equal (aux-with-path 'C:\Windows\System32' { $env.PATH | first }) 'C:\Windows\System32' "single path prepended"
-assert-equal (aux-with-path ['C:\Windows\System32' 'C:\Windows'] { $env.PATH | first 2 | to nuon }) '["C:\\Windows\\System32", "C:\\Windows"]' "list keeps its order"
-assert-equal (aux-with-path 'C:\Windows\System32' { $env.PATH | last }) ($env.PATH | last) "the rest of PATH is preserved"
+# The runner treats a first `SKIP` line as "this file is gated here" and does
+# not count it as a pass or a failure. Print before any assertion runs.
+if not $has_msys { print 'SKIP msys2 toolchain not present' }
+if not $has_sys32 { print 'SKIP C:\Windows\System32 not present' }
 
-assert-equal (try { aux-with-path 'C:\nope\nope' { 1 }; 'no-error' } catch { 'raised' }) 'raised' "missing path raises"
-assert-equal (try { aux-with-path 'C:\Windows\System32\cmd.exe' { 1 }; 'no-error' } catch { 'raised' }) 'raised' "a file is not a directory"
+# --- MSYS2 toolchain (only when installed) ---
+
+if $has_msys {
+    assert-equal (aux-rust-path) $msys "rust path"
+    assert-equal (aux-with-rust-env { $env.PATH | first }) $msys "prepended PATH"
+}
+
+# --- aux-with-path (only when the directories exist) ---
+
+if $has_sys32 {
+    assert-equal (aux-with-path $sys32 { $env.PATH | first }) $sys32 "single path prepended"
+    assert-equal (aux-with-path [$sys32 $windows] { $env.PATH | first 2 }) [$sys32 $windows] "list keeps its order"
+    assert-equal (aux-with-path $sys32 { $env.PATH | last }) ($env.PATH | last) "the rest of PATH is preserved"
+}
+
+# --- errors (no host paths needed) ---
+
+assert-raises { aux-with-path 'C:\nope\nope' { 1 } } --match 'not a path'
+
+let not_a_dir = ($env.TEMP | path join 'auxutilities-dev-env-not-a-dir.txt')
+if ($not_a_dir | path exists) { rm -f $not_a_dir }
+'x' | save --raw --force $not_a_dir
+let file_failure = (try {
+    do { assert-raises { aux-with-path $not_a_dir { 1 } } --match 'not a directory' }
+    null
+} catch { |err| ($err.msg? | default 'assertion failed') })
+rm -f $not_a_dir
+if not ($file_failure | is-empty) { error make { msg: $file_failure } }

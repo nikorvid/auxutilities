@@ -15,7 +15,9 @@ param(
     [string]$Button = 'left',
     [switch]$All,
     # Resolve the target and return the plan without sending anything.
-    [switch]$DryRun
+    [switch]$DryRun,
+    # Consent to act on the real desktop for this one call.
+    [switch]$Yes
 )
 
 # A non-terminating error (a failed Bitmap.Save, for instance) must become a
@@ -281,6 +283,50 @@ function Write-Plan([string]$action, $target, $planned, [bool]$sent) {
     Write-Output (ConvertTo-AsciiJson (ConvertTo-Json -InputObject $record -Compress -Depth 6))
 }
 
+# " 'Untitled - Notepad' (pid 4242)" — a title-less shell window falls back to
+# its handle and class, so a refusal always names something the caller can find.
+function Format-Target($target) {
+    $label = $target.title
+    if (-not $label) { $label = "#$($target.hwnd) $($target.class)" }
+    else { $label = "'$label'" }
+    "$label (pid $($target.pid))"
+}
+
+# The desktop gate. A real (non-dry) run needs --yes or
+# AUX_ALLOW_DESKTOP_INPUT=1; the refusal carries the resolved target so an
+# agent that only sees stderr can still tell what it almost did.
+function Assert-DesktopAllowed([string]$action, [string]$phrase) {
+    if ($Yes) { return }
+    if ($env:AUX_ALLOW_DESKTOP_INPUT -eq '1') { return }
+    # Write the refusal directly: a throw would be reformatted and wrapped at
+    # the console width, and the caller only reads the first stderr line, so a
+    # long window title would truncate the target out of the message.
+    [Console]::Error.WriteLine("aux-$($action): refusing to $phrase; re-run with --yes, or --dry-run to inspect")
+    exit 1
+}
+
+# Walk a menu path and return the item that would be clicked. Read-only, so a
+# dry run can use it before the gate.
+function Resolve-MenuItem([IntPtr]$menu, [string]$item) {
+    $parts = $item -split '>'
+    $current = $menu
+    for ($i = 0; $i -lt $parts.Count - 1; $i++) {
+        $index = Find-MenuIndex $current (Normalise-MenuText $parts[$i])
+        $next = [AuWin32]::GetSubMenu($current, $index)
+        if ($next -eq [IntPtr]::Zero) { throw "submenu not found: $($parts[$i])" }
+        $current = $next
+    }
+
+    $leaf = Normalise-MenuText $parts[$parts.Count - 1]
+    if ($leaf.Length -eq 0) { throw 'menu item path ends with an empty component' }
+    $itemIndex = Find-MenuIndex $current $leaf
+    $itemId = [AuWin32]::GetMenuItemID($current, $itemIndex)
+    if ($itemId -eq -1 -or $itemId -eq 4294967295) {
+        throw "menu item '$leaf' opens a submenu and cannot be clicked"
+    }
+    [ordered]@{ index = $itemIndex; item_id = [int64]$itemId; text = $leaf }
+}
+
 switch ($Action) {
     'Screenshot' {
         $h = As-Hwnd $Hwnd
@@ -325,31 +371,27 @@ switch ($Action) {
     'MenuClick' {
         $h = As-Hwnd $Hwnd
         if (-not [AuWin32]::IsWindow($h)) { throw "no such window: $Hwnd" }
+        $target = Get-WindowInfo $h
+
+        # The window is the target, so it is validated above; the gate sits
+        # before any menu work so a refusal never depends on the item existing.
+        if ($DryRun) {
+            $menu = [AuWin32]::GetMenu($h)
+            if ($menu -eq [IntPtr]::Zero) { throw 'window has no menu' }
+            $item = (Resolve-MenuItem $menu $Item)
+            $planned = [ordered]@{ path = $Item; item_id = $item.item_id; text = $item.text }
+            Write-Plan 'menu-click' $target $planned $false
+            break
+        }
+
+        Assert-DesktopAllowed 'menu-click' "click menu item '$Item' on $(Format-Target $target)"
+
         $menu = [AuWin32]::GetMenu($h)
         if ($menu -eq [IntPtr]::Zero) { throw 'window has no menu' }
-
-        $parts = $Item -split '>'
-        $current = $menu
-        for ($i = 0; $i -lt $parts.Count - 1; $i++) {
-            $index = Find-MenuIndex $current (Normalise-MenuText $parts[$i])
-            $next = [AuWin32]::GetSubMenu($current, $index)
-            if ($next -eq [IntPtr]::Zero) { throw "submenu not found: $($parts[$i])" }
-            $current = $next
-        }
-
-        $leaf = Normalise-MenuText $parts[$parts.Count - 1]
-        if ($leaf.Length -eq 0) { throw 'menu item path ends with an empty component' }
-        $itemIndex = Find-MenuIndex $current $leaf
-        $itemId = [AuWin32]::GetMenuItemID($current, $itemIndex)
-        if ($itemId -eq -1 -or $itemId -eq 4294967295) {
-            throw "menu item '$leaf' opens a submenu and cannot be clicked"
-        }
-
-        $target = Get-WindowInfo $h
-        $planned = [ordered]@{ path = $Item; item_id = [int64]$itemId; text = $leaf }
-        if ($DryRun) { Write-Plan 'menu-click' $target $planned $false; break }
-        if (-not [AuWin32]::PostMessage($h, 0x111, [IntPtr]$itemId, [IntPtr]::Zero)) {
-            throw "PostMessage rejected for '$leaf'"
+        $item = (Resolve-MenuItem $menu $Item)
+        $planned = [ordered]@{ path = $Item; item_id = $item.item_id; text = $item.text }
+        if (-not [AuWin32]::PostMessage($h, 0x111, [IntPtr]$item.item_id, [IntPtr]::Zero)) {
+            throw "PostMessage rejected for '$($item.text)'"
         }
         Write-Plan 'menu-click' $target $planned $true
     }
@@ -368,6 +410,7 @@ switch ($Action) {
 
         $planned = [ordered]@{ button_id = 1 }
         if ($DryRun) { Write-Plan 'dialog-accept' $target $planned $false; break }
+        Assert-DesktopAllowed 'dialog-accept' "accept dialog $(Format-Target $target)"
         if (-not [AuWin32]::PostMessage([IntPtr][int64]$dialogs[0].hwnd, 0x111, [IntPtr]1, [IntPtr]::Zero)) {
             throw 'PostMessage rejected for the dialog'
         }
@@ -409,6 +452,8 @@ switch ($Action) {
         $target = Get-WindowInfo $h
         $planned = [ordered]@{ msg = [int64]$Msg; w = [int64]$W; l = [int64]$L }
         if ($DryRun) { Write-Plan 'window-post' $target $planned $false; break }
+        $hex = ('0x{0:X}' -f [int64]$Msg)
+        Assert-DesktopAllowed 'window-post' "post $hex to $(Format-Target $target)"
         if (-not [AuWin32]::PostMessage($h, [uint32]$Msg, [IntPtr]$W, [IntPtr]$L)) {
             throw "PostMessage failed for msg $Msg"
         }
@@ -426,6 +471,7 @@ switch ($Action) {
         $target = Get-WindowInfo (Get-PointWindow $X $Y)
         $planned = [ordered]@{ x = $X; y = $Y; button = $Button.ToLower() }
         if ($DryRun) { Write-Plan 'mouse-click' $target $planned $false; break }
+        Assert-DesktopAllowed 'mouse-click' "click ($X,$Y) $($Button.ToLower()) on $(Format-Target $target)"
 
         # Negative coordinates are valid: a monitor can sit left of or above
         # the primary one.

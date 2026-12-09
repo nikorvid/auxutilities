@@ -23,7 +23,8 @@ Some utilities call external GNU-style tools from [Coreutils for Windows](DEPEND
 | Command | Module | Signature | Description |
 | --- | --- | --- | --- |
 | `aux-hello` | `utilities/example.nu` | `[name: string = "world"]` | Smoke-test example: greet a name. Replace with a real utility. |
-| `aux-deps-check` | `utilities/deps.nu` | `[]` | Every external tool as `{name, found, path, used_by, core}`, plus missing core tools and install hints; an absent tool is a row, never an error. |
+| `aux-deps-check` | `utilities/deps.nu` | `[]` | Every external tool as `{name, found, path, used_by, core}`, plus missing core tools, install hints and the Nushell version floor; an absent tool is a row, never an error. |
+| `aux-semver-compare` | `utilities/deps.nu` | `[a: string, b: string]` | Compare dotted numeric versions numerically; returns -1, 0 or 1. |
 | `aux-project-root` | `utilities/project.nu` | `[marker: string = ".git", path?: string]` | Walk up from `path` to the nearest directory containing `marker`; null when absent. |
 | `aux-tool-check` | `utilities/project.nu` | `[--tools: list<string> = ["nu" "git" "cargo" "dmd" "gcc" "powershell" "winget"]]` | Report found/external/path for development tools; a missing tool is a row, not an error. |
 | `aux-rust-path` | `utilities/dev-env.nu` | `[]` | Return the MSYS2 UCRT bin path. |
@@ -38,20 +39,20 @@ Some utilities call external GNU-style tools from [Coreutils for Windows](DEPEND
 | `aux-port-check` | `utilities/port.nu` | `[port: int]` | Who listens on a port: `{port, listening, protocol, address, pid, process}`. |
 | `aux-wait-for-port` | `utilities/port.nu` | `[port: int, --timeout: int = 30, --interval: int = 250]` | Block until a port listens; raises on timeout. |
 | `aux-window-screenshot` | `utilities/win32.nu` | `[hwnd: int, path: string]` | Capture a window via DWM bounds; refuses a minimised window; writes beside the target and renames into place. |
-| `aux-menu-click` | `utilities/win32.nu` | `[hwnd: int, item: string, --dry-run]` | Click a Win32 menu item by exact path (strips `&` mnemonics, TAB accelerators, trailing ellipsis); returns `{action, target, planned, sent}`. |
+| `aux-menu-click` | `utilities/win32.nu` | `[hwnd: int, item: string, --dry-run, --yes]` | Click a Win32 menu item by exact path (strips mnemonics, TAB accelerators, trailing ellipsis); returns `{action, target, planned, sent}`. |
 | `aux-dialog-list` | `utilities/win32.nu` | `[process_id: int]` | List visible `#32770` dialogs owned by a pid. |
-| `aux-dialog-accept` | `utilities/win32.nu` | `[process_id: int, --dry-run]` | Accept the first visible modal dialog of a pid; returns `{action, target, planned, sent}`. |
+| `aux-dialog-accept` | `utilities/win32.nu` | `[process_id: int, --dry-run, --yes]` | Accept the first visible modal dialog of a pid; returns `{action, target, planned, sent}`. |
 | `aux-window-list` | `utilities/win32.nu` | `[process_id?: int, --all]` | List top-level windows as `{hwnd, pid, title, class, visible}`; visible only unless `--all`. |
 | `aux-window-focus` | `utilities/win32.nu` | `[hwnd: int]` | Raise a window and try to foreground it; returns `OK` or `RAISED`, raises if it can do neither. |
-| `aux-window-post` | `utilities/win32.nu` | `[hwnd: int, msg: int, w: int = 0, l: int = 0, --dry-run]` | Post a raw Windows message; returns `{action, target, planned, sent}`; `--dry-run` resolves the target and sends nothing. |
-| `aux-mouse-click` | `utilities/win32.nu` | `[x: int, y: int, button: string = "left", --dry-run]` | Move the cursor and click in logical (96-dpi) coordinates; negative values address monitors left of or above the primary; returns `{action, target, planned, sent}`. |
+| `aux-window-post` | `utilities/win32.nu` | `[hwnd: int, msg: int, w: int = 0, l: int = 0, --dry-run, --yes]` | Post a raw Windows message; returns `{action, target, planned, sent}`; needs `--yes` or `AUX_ALLOW_DESKTOP_INPUT=1` to actually send. |
+| `aux-mouse-click` | `utilities/win32.nu` | `[x: int, y: int, button: string = "left", --dry-run, --yes]` | Move the cursor and click in logical (96-dpi) coordinates; gated like the other desktop commands. |
 | `aux-git-root` | `utilities/git.nu` | `[path?: string]` | Absolute root of a git repository (bare repos included). |
 | `aux-git-branch` | `utilities/git.nu` | `[path?: string]` | Current branch name; empty on a detached HEAD. |
 | `aux-git-changed` | `utilities/git.nu` | `[path?: string, --staged]` | Changed files as `{status, staged, file, old}`; NUL-parsed, so renames and non-ASCII paths survive. |
 | `aux-git-log` | `utilities/git.nu` | `[path?: string, --count: int = 5]` | Recent commits as `{hash, subject}` records. |
 | `aux-file-normalize` | `utilities/text.nu` | `[path: string, ending: string = "lf"]` | Normalize CRLF/CR/LF in place; returns `{path, ending, changed}`; refuses UTF-16 rather than transcoding. |
 | `aux-text-squeeze` | `utilities/text.nu` | `[text: string]` | Collapse whitespace runs to one space. |
-| `aux-text-lines` | `utilities/text.nu` | `[path: string]` | Non-empty, trimmed lines from a file. |
+| `aux-text-lines` | `utilities/text.nu` | `[path: string, --max-kb: int = 2048]` | Non-empty, trimmed lines from a file; streams, strips a BOM, `--max-kb 0` removes the cap. |
 | `aux-file-backup` | `utilities/text.nu` | `[path: string, --force]` | Copy a file to `<path>.bak`; refuses to clobber an existing backup. |
 | `aux-grep` | `utilities/search.nu` | `[pattern: string, path?: string, --ext: list<string> = [], --ignore-case, --max-kb: int = 2048, --all]` | Regex-search files; `{file, line, text}` records; `--ext` is case-insensitive, `--max-kb 0` disables the cap. |
 | `aux-grep-count` | `utilities/search.nu` | `[pattern: string, path?: string, --ext: list<string> = [], --ignore-case, --max-kb: int = 2048, --all]` | Count matching lines without returning the records. |
@@ -59,8 +60,8 @@ Some utilities call external GNU-style tools from [Coreutils for Windows](DEPEND
 | `aux-catalog` | `utilities/catalog.nu` | `[]` | Parse the command table into records. |
 | `aux-find-command` | `utilities/catalog.nu` | `[pattern: string]` | Search commands, descriptions, signatures and modules. |
 | `aux-catalog-check` | `utilities/catalog-check.nu` | `[--no-fail]` | Check INDEX.md against live commands: bijection, complete rows, duplicate exports and full signature (kind/type/optionality/default); raises unless `--no-fail`. |
-| `aux-log-parse` | `utilities/log.nu` | `[path?: string, --dialect: string = "engine"]` | Parse a log into `{level, message, line, log_line, file, column}`; `line` is the source line when the format carries one; dialects `engine`, `d`, `auto`. |
-| `aux-log-errors` | `utilities/log.nu` | `[path?: string, --dialect: string = "engine"]` | Only the error-level records from a log. |
+| `aux-log-parse` | `utilities/log.nu` | `[path?: string, --dialect: string = "engine", --max-kb: int = 2048]` | Parse a log into `{level, message, line, log_line, file, column}`; streams, `line` is the source line when known; dialects `engine`, `d`, `auto`. |
+| `aux-log-errors` | `utilities/log.nu` | `[path?: string, --dialect: string = "engine", --max-kb: int = 2048]` | Only the error-level records from a log. |
 | `aux-shot-diff` | `utilities/shot.nu` | `[baseline: string, candidate: string, --fuzz: string = "0%"]` | Count differing pixels; needs `magick`, raises when the comparison itself fails. |
 | `aux-shot-accept` | `utilities/shot.nu` | `[baseline: string, candidate: string]` | Promote the candidate to the baseline; refuses empty, non-PNG or same-file candidates. |
 | `aux-asset-lint` | `utilities/asset.nu` | `[dir?: string, --max-kb: int = 4096]` | Lint assets: naming, extension allowlist, size budget, power-of-two PNGs. |

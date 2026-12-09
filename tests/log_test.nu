@@ -72,6 +72,36 @@ assert-equal $d.3.file null "bare dub error has no file"
 
 assert-equal (($dlog | aux-log-errors --dialect d) | length) 2 "both d errors"
 
+# --- streaming fold: a continuation on a chunk boundary ---
+
+# The fold works in 1000-line chunks; a diagnostic on the last line of a chunk
+# and its continuation on the first line of the next must still join.
+let boundary = ((1..999 | each { |i| $"INFO: padding ($i)" }) | append 'ERROR: boundary boom')
+let boundary = ($boundary | append '   at: _ready (b.gd:1)')
+let boundary = ($boundary | append 'INFO: done')
+let joined = ($boundary | str join "\n" | aux-log-parse)
+let boom = ($joined | where { |r| $r.message | str contains 'boom' })
+assert-equal ($boom | length) 1 "the diagnostic is one record"
+assert-true (($boom.0.message | str contains 'b.gd:1')) "its continuation crossed the chunk boundary"
+assert-equal $boom.0.line 1000 "the record keeps its log position"
+
+let d_boundary = ((1..999 | each { |i| 'Building crutal ~master...' })
+  | append 'source\app.d(77,3): Error: boom')
+let d_boundary = ($d_boundary | append '        ^^^')
+let d_joined = ($d_boundary | str join "\n" | aux-log-parse --dialect d)
+assert-equal ($d_joined | length) 1 "one d record across the boundary"
+assert-true (($d_joined.0.message | str contains '^^^')) "the caret folded across the boundary"
+assert-equal $d_joined.0.line 77 "dmd source line kept"
+
+# --- max-kb ---
+
+let big_log = ($env.TEMP | path join 'auxutilities-log-big.log')
+let big_body = ((1..1500 | each { |i| $"INFO: line ($i) padding padding padding" }) | str join "\n")
+$big_body | save --raw --force $big_log
+assert-raises { aux-log-parse $big_log --max-kb 1 } --match 'over --max-kb' "--max-kb refuses a log above the cap"
+assert-equal ((aux-log-parse $big_log --max-kb 0) | length) 1500 "--max-kb 0 lifts the cap"
+rm -f $big_log
+
 # auto picks whichever grammar matched more lines.
 assert-equal (($sample | aux-log-parse --dialect auto) | length) 4 "auto keeps engine logs intact"
 assert-equal (($dlog | aux-log-parse --dialect auto) | length) 4 "auto detects a dub log"

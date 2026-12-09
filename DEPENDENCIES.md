@@ -2,6 +2,15 @@
 
 auxutilities is plain Nushell plus two PowerShell backends. There is no compiled component, no FFI boundary, and no Coreutils dependency. `aux-deps-check` reports which of the tools below resolve on the current host.
 
+## Nushell version
+
+Requires **Nushell 0.106 or newer** (0.117.1 is what is tested here). Two reasons:
+
+- `log.nu` relies on `parse --regex` returning `null` for an unmatched optional group; before 0.106 it returned an empty string, which then fails an `into int`.
+- `catalog.nu`, `process.nu` and `win32.nu` use `path self` at parse time (available since 0.101), so on an older release the whole `use mod.nu *` fails at import.
+
+`aux-deps-check` reports `nushell: {version, minimum, meets_min}`. Versions are compared numerically component by component, so `0.99` is correctly older than `0.106`. `ready` is false when `meets_min` is false, whatever the tools say.
+
 ## Tools
 
 | Tool | Used by | Core | If absent |
@@ -28,14 +37,15 @@ Returns one record:
 
 ```nu
 {
-  ready: bool          # every core tool for this OS resolved
+  ready: bool          # no core tool missing AND nushell.meets_min is true
   tools: [{name, found, path, used_by, core}]  # one row per tool, always
-  missing: [string]    # absent core tools; empty exactly when ready is true
+  missing: [string]    # absent core tools
   install_hints: {}    # hints for the absent tools that have one
+  nushell: {version, minimum, meets_min}
 }
 ```
 
-An absent tool is a row with `found: false` and a null `path`, never an error. `core` is set from the current OS, so on macOS or Linux the Windows-only tools are non-core and their absence does not make `ready` false. Only `git` is core there; the port, process-stop and Win32 commands are unavailable.
+An absent tool is a row with `found: false` and a null `path`, never an error. `core` is set from the current OS, so on macOS or Linux the Windows-only tools are non-core and their absence does not make `ready` false. Only `git` is core there; the port, process-stop and Win32 commands are unavailable. Below the Nushell floor, `ready` is false even if every tool resolves.
 
 ## Install
 

@@ -47,12 +47,14 @@ export def aux-window-screenshot [hwnd: int, path: string] {
 # Returns `{action, target, planned, sent}` where `target` is
 # `{hwnd, pid, title, class}` and `planned` is `{path, item_id, text}`.
 # `--dry-run` resolves the label and returns `sent: false` without posting.
+# A real click needs `--yes` or `AUX_ALLOW_DESKTOP_INPUT=1`.
 #
 # # Example
 # > aux-menu-click 12345 'File>Open' --dry-run
-export def aux-menu-click [hwnd: int, item: string, --dry-run] {
+export def aux-menu-click [hwnd: int, item: string, --yes, --dry-run] {
   let psargs = ['-Action' 'MenuClick' '-Hwnd' $hwnd]
   let psargs = (if $dry_run { $psargs | append '-DryRun' } else { $psargs })
+  let psargs = (if $yes { $psargs | append '-Yes' } else { $psargs })
   run-win32 $psargs --extra-env { AUX_ITEM: $item } | from json
 }
 
@@ -86,7 +88,7 @@ export def aux-window-focus [hwnd: int] {
 # Returns `{action, target, planned, sent}` where `target` is
 # `{hwnd, pid, title, class}` and `planned` is `{msg, w, l}`. `--dry-run`
 # validates the hwnd, resolves the target and returns `sent: false` without
-# posting.
+# posting. A real post needs `--yes` or `AUX_ALLOW_DESKTOP_INPUT=1`.
 #
 # # Example
 # > aux-window-post 12345 0x111 1 0
@@ -95,10 +97,12 @@ export def aux-window-post [
   msg: int
   w: int = 0
   l: int = 0
+  --yes      # consent to message the real desktop for this call
   --dry-run  # resolve the target and return the plan without posting
 ] {
   let psargs = ['-Action' 'Post' '-Hwnd' $hwnd '-Msg' $msg '-W' $w '-L' $l]
   let psargs = (if $dry_run { $psargs | append '-DryRun' } else { $psargs })
+  let psargs = (if $yes { $psargs | append '-Yes' } else { $psargs })
   run-win32 $psargs | from json
 }
 
@@ -110,7 +114,7 @@ export def aux-window-post [
 # Returns `{action, target, planned, sent}` where `target` is the window under
 # the point, `{hwnd, pid, title, class}`, and `planned` is `{x, y, button}`.
 # `--dry-run` resolves that window and returns `sent: false` without moving the
-# cursor.
+# cursor. A real click needs `--yes` or `AUX_ALLOW_DESKTOP_INPUT=1`.
 #
 # # Example
 # > aux-mouse-click 640 360 right --dry-run
@@ -118,10 +122,12 @@ export def aux-mouse-click [
   x: int
   y: int
   button: string = "left"
+  --yes      # consent to click the real desktop for this call
   --dry-run  # resolve the window under the point and return the plan
 ] {
   let psargs = ['-Action' 'MouseClick' '-X' $x '-Y' $y '-Button' $button]
   let psargs = (if $dry_run { $psargs | append '-DryRun' } else { $psargs })
+  let psargs = (if $yes { $psargs | append '-Yes' } else { $psargs })
   run-win32 $psargs | from json
 }
 
@@ -135,12 +141,13 @@ export def aux-dialog-list [process_id: int] {
 # Returns `{action, target, planned, sent}` where `target` is
 # `{pid, hwnd, title}` and `planned` is `{button_id}`. `--dry-run` resolves the
 # dialog and returns `sent: false`; it still raises `no dialog found` when the
-# process has none.
+# process has none. A real accept needs `--yes` or `AUX_ALLOW_DESKTOP_INPUT=1`.
 #
 # # Example
 # > aux-dialog-accept 1234 --dry-run
-export def aux-dialog-accept [process_id: int, --dry-run] {
+export def aux-dialog-accept [process_id: int, --yes, --dry-run] {
   let psargs = ['-Action' 'AcceptDialog' '-ProcessId' $process_id]
   let psargs = (if $dry_run { $psargs | append '-DryRun' } else { $psargs })
+  let psargs = (if $yes { $psargs | append '-Yes' } else { $psargs })
   run-win32 $psargs | from json
 }

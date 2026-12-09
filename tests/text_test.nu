@@ -42,6 +42,17 @@ assert-equal (aux-text-lines $file) ["a" "b"] "non-empty trimmed lines"
 "\u{FEFF}alpha\nbeta" | save --raw --force $file
 assert-equal (aux-text-lines $file) ["alpha" "beta"] "BOM stripped"
 
+# A long file streams: the window is the output, not the whole file.
+let long_lines = (1..3000 | each { |i| if ($i mod 3) == 0 { '   ' } else { $"  row ($i)  " } })
+$long_lines | str join "\n" | save --raw --force $file
+let rows = (aux-text-lines $file)
+assert-equal ($rows | length) 2000 "empty lines dropped across a long file"
+assert-equal $rows.0 'row 1' "first kept row is trimmed"
+assert-equal ($rows | last) 'row 2999' "last kept row is trimmed"
+
+assert-raises { aux-text-lines $file --max-kb 1 } --match 'over --max-kb' "--max-kb refuses a file above the cap"
+assert-equal ((aux-text-lines $file --max-kb 0) | length) 2000 "--max-kb 0 lifts the cap"
+
 # --- backup ---
 
 "payload" | save --raw --force $file

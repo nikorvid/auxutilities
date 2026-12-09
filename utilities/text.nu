@@ -55,14 +55,60 @@ export def aux-text-squeeze [text: string] {
   ($text | str replace --all --regex '\s+' ' ' | str trim)
 }
 
-# Non-empty, trimmed lines from a text file. A UTF-8 BOM is stripped.
-export def aux-text-lines [path: string] {
-  let text = (open-text $path)
-  if $text == null {
-    error make { msg: $"not a text file: ($path)" }
+# Bytes of prefix used to decide whether a file is text.
+const probe_bytes = 4096
+
+# A lazy line source for a text file.
+#
+# A UTF-16 or BOM-prefixed file is decoded first (a UTF-8 BOM does not survive
+# the byte-stream decoder, and UTF-16 cannot be split on LF at all); anything
+# else streams straight off disk. Deciding which never reads the whole file.
+def text-source [path: string] {
+  let head = (open --raw $path | bytes at 0..($probe_bytes - 1))
+  let n = ($head | bytes length)
+
+  let bom16 = (if $n >= 2 { ($head | bytes at 0..1) in [0x[FFFE] 0x[FEFF]] } else { false })
+  let bom8 = (if $n >= 3 { ($head | bytes at 0..2) == 0x[EFBBBF] } else { false })
+
+  if $bom16 or $bom8 {
+    let text = (open-text $path)
+    if $text == null {
+      error make { msg: $"not a text file: ($path)" }
+    }
+    return { $text | lines }
   }
-  $text
-  | lines
+
+  # `decode utf-8` is lossy: bad bytes become U+FFFD and no longer round-trip,
+  # which is what "binary" means here. The last 16 bytes are dropped so a
+  # prefix ending mid-sequence is not mistaken for corruption.
+  if $n > 0 {
+    let probe = (if $n > 16 { $head | bytes at 0..($n - 17) } else { $head })
+    if (($probe | decode utf-8 | encode utf-8) != $probe) {
+      error make { msg: $"not a text file: ($path)" }
+    }
+  }
+  { open --raw $path | lines }
+}
+
+# Non-empty, trimmed lines from a text file. A UTF-8 BOM is stripped.
+#
+# The file is streamed, so a large log does not have to fit in memory;
+# `--max-kb` (default 2048, `0` = no limit) is the guard against pointing it at
+# something enormous by accident.
+export def aux-text-lines [path: string, --max-kb: int = 2048] {
+  if not ($path | path exists) {
+    error make { msg: $"no such file: ($path)" }
+  }
+  if ($path | path type) != 'file' {
+    error make { msg: $"not a file: ($path)" }
+  }
+  let size = (ls $path | get 0.size | into int)
+  if $max_kb > 0 and $size > ($max_kb * 1024) {
+    let kb = ($size / 1024 | math ceil)
+    error make { msg: $"($path) is ($kb) KB, over --max-kb ($max_kb); pass --max-kb 0 to read it anyway" }
+  }
+
+  do (text-source $path)
   | each { |line| $line | str trim }
   | where { |line| not ($line | is-empty) }
 }

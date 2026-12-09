@@ -42,17 +42,62 @@ const hints = {
   magick: "winget install ImageMagick.ImageMagick.Q16-HDRI (or your platform's package manager)"
 }
 
-# Report which external tools resolve, which commands need them, and whether
-# anything mandatory for this OS is missing.
+# Oldest Nushell this library works on. `path self` (used in catalog.nu,
+# process.nu and win32.nu) needs 0.101, and log.nu relies on `parse --regex`
+# returning null for an unmatched optional group, which landed in 0.106.
+const min_nu_version = "0.106"
+
+# Numeric components of a dotted version. Missing or non-numeric parts are
+# treated as 0, so `0.106.0` and `0.106` compare equal.
+def semver-parts [v: string] {
+  $v
+  | str trim
+  | split row '.'
+  | each { |part|
+      let parsed = ($part | parse --regex '^(?<n>\d+)')
+      if ($parsed | is-empty) { 0 } else { $parsed.0.n | into int }
+    }
+}
+
+# Compare two dotted numeric versions: -1 when a < b, 0 when equal, 1 when a > b.
+#
+# Compares component by component as integers, so `0.99` is older than `0.106`
+# and `1.0` is newer than `0.117` (string comparison gets both wrong).
+#
+# # Example
+# > aux-semver-compare '0.99' '0.106'
+# # => -1
+export def aux-semver-compare [a: string, b: string]: nothing -> int {
+  let pa = (semver-parts $a)
+  let pb = (semver-parts $b)
+  let count = ([($pa | length) ($pb | length)] | math max)
+  mut verdict = 0
+
+  for i in 0..<$count {
+    if $verdict == 0 {
+      let x = (if $i < ($pa | length) { $pa | get $i } else { 0 })
+      let y = (if $i < ($pb | length) { $pb | get $i } else { 0 })
+      if $x < $y { $verdict = -1 } else if $x > $y { $verdict = 1 }
+    }
+  }
+  $verdict
+}
+
+# Report which external tools resolve, which commands need them, whether
+# anything mandatory for this OS is missing, and whether this Nushell is new
+# enough to run the library.
 #
 # "Core" means the library cannot promise its advertised behaviour on this OS:
 # git everywhere; PowerShell, netstat and taskkill on Windows (they are Windows
 # built-ins). ImageMagick is optional - only `aux-shot-diff` needs it. An absent
 # tool is a row with `found: false`, never an error.
 #
+# `ready` is true only when no core tool is missing *and* `nushell.meets_min`
+# is true, so a host below the version floor is never reported ready.
+#
 # # Example
 # > aux-deps-check
-# # => {ready: true, tools: [...], missing: [], install_hints: {magick: "..."}}
+# # => {ready: true, tools: [...], missing: [], install_hints: {}, nushell: {...}}
 export def aux-deps-check []: nothing -> record {
   let on_windows = (($nu.os-info.name) == 'windows')
 
@@ -76,18 +121,26 @@ export def aux-deps-check []: nothing -> record {
     ] false)
   ]
 
-  # Missing means "a core tool for this OS did not resolve", so `ready` and
-  # `missing` can never disagree. Optional tools are visible as absent rows.
+  # Missing means "a core tool for this OS did not resolve". Optional tools are
+  # visible as absent rows; `ready` also requires the Nushell version floor.
   let missing = ($tools | where { |t| $t.core and (not $t.found) } | get name)
   let known = ($hints | columns)
   let install_hints = ($tools
     | where { |t| (not $t.found) and ($t.name in $known) }
     | reduce --fold {} { |t, acc| $acc | upsert $t.name ($hints | get $t.name) })
 
+  let current_version = ((version).version)
+  let meets_min = ((aux-semver-compare $current_version $min_nu_version) >= 0)
+
   {
-    ready: ($missing | is-empty)
+    ready: (($missing | is-empty) and $meets_min)
     tools: $tools
     missing: $missing
     install_hints: $install_hints
+    nushell: {
+      version: $current_version
+      minimum: $min_nu_version
+      meets_min: $meets_min
+    }
   }
 }
