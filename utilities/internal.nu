@@ -1,0 +1,138 @@
+# Internal helpers shared by other modules. Not exported from mod.nu.
+
+const nul = "\u{0000}"
+
+# Directories that never hold the source or assets an agent is looking for.
+export def prune-dirs [] {
+  [
+    '**/.git/**'
+    '**/node_modules/**'
+    '**/target/**'
+    '**/obj/**'
+    '**/bin/**'
+    '**/.venv/**'
+    '**/__pycache__/**'
+  ]
+}
+
+# Absolute path to Windows PowerShell.
+#
+# `CreateProcess` searches the current directory before PATH, so a
+# `powershell.exe` planted in a repo the agent just `cd`ed into would be run
+# instead. Always resolve to System32, and fail loudly rather than silently
+# falling back to a name that PATH would resolve.
+export def ps-exe [] {
+  let root = ($env.SystemRoot | default 'C:\Windows')
+  let win = ($root | path join 'System32' 'WindowsPowerShell' 'v1.0' 'powershell.exe')
+  if ($win | path exists) { return $win }
+
+  let pwsh = (which pwsh | where { |row| not ($row.path | is-empty) })
+  if not ($pwsh | is-empty) { return ($pwsh | get 0.path) }
+
+  error make { msg: $"powershell not found at ($win), and no pwsh on PATH" }
+}
+
+# Absolute path to a System32 tool (`taskkill.exe`, `netstat.exe`).
+export def win-exe [name: string] {
+  let root = ($env.SystemRoot | default 'C:\Windows')
+  let candidate = ($root | path join 'System32' $name)
+  if ($candidate | path exists) { return $candidate }
+  error make { msg: $"($name) not found at ($candidate)" }
+}
+
+# Escape wax glob metacharacters in a literal path, so a directory named
+# `[x]` or `Program Files (x86)` is searched instead of being read as a
+# character class or a group.
+export def escape-glob [path: string] {
+  $path
+  | split chars
+  | each { |ch| if ($ch in ['[' ']' '{' '}' '*' '?' '(' ')']) { '\' + $ch } else { $ch } }
+  | str join
+}
+
+# Normalise a path for use as a glob root: expand, forward slashes, no
+# trailing slash, metacharacters escaped.
+export def glob-root [path: string] {
+  let expanded = ($path | path expand | str replace --all '\' '/')
+  let trimmed = ($expanded | str replace --regex '/+$' '')
+  escape-glob ($trimmed | if ($trimmed | is-empty) { '/' } else { $in })
+}
+
+# True when a string looks like UTF-16LE decoded as UTF-8: every character at
+# an odd offset is NUL and every character at an even offset is ASCII.
+def looks-like-utf16le [text: string] {
+  let chars = ($text | split chars)
+  if (($chars | length) <= 1) or ((($chars | length) mod 2) != 0) { return false }
+  let indexed = ($chars | enumerate)
+  let odd_ok = ($indexed | where { |r| ($r.index mod 2) == 1 } | all { |r| $r.item == $nul })
+  let even_ok = ($indexed | where { |r| ($r.index mod 2) == 0 } | all { |r| $r.item < "\u{0080}" })
+  $odd_ok and $even_ok
+}
+
+# Read a file as text, decoding UTF-16 when its BOM says so and stripping a
+# UTF-8 BOM. Returns null for bytes that are not text in either encoding.
+export def open-text [path: string] {
+  let raw = (open --raw $path)
+
+  if ($raw | describe) == 'string' {
+    let stripped = ($raw | str replace --regex '^\u{FEFF}' '')
+
+    # Cheap guard first: the per-character scan is only needed for the rare
+    # NUL-bearing file, and splitting every source file into chars made this
+    # ~750x slower than `open --raw | lines`.
+    if not ($stripped | str contains $nul) { return $stripped }
+
+    if (looks-like-utf16le $stripped) {
+      return ($stripped | encode utf-8 | decode utf-16le)
+    }
+    return $stripped
+  }
+
+  let head = (try { $raw | bytes at 0..1 } catch { 0x[] })
+  if ($head == 0x[FFFE]) or ($head == 0x[FEFF]) {
+    if ((($raw | bytes length) mod 2) != 0) { return null }
+    return ($raw | decode utf-16 | str replace --regex '^\u{FEFF}' '')
+  }
+  null
+}
+
+# Copy a file, raising when the write does not land.
+#
+# `cp` returns without raising when the destination refuses the write (a
+# read-only file, a locked target), so a caller that trusts it reports success
+# for work that never happened — which is how a backup can be destroyed and a
+# golden image left untouched while both commands claim success. Stage a temp
+# beside the destination, then swap it in, then verify the byte count.
+export def copy-verified [source: string, dest: string] {
+  if ($dest | path exists) and ($dest | path type) != 'file' {
+    error make { msg: $"($dest) exists and is not a file" }
+  }
+
+  let wanted = ((ls $source | get 0.size) | into int)
+  let bytes = (open --raw $source)
+  let staged = $"($dest).tmp"
+  let aside = $"($dest).old"
+
+  $bytes | save --raw --force $staged
+  if not ($staged | path exists) {
+    error make { msg: $"could not write ($staged)" }
+  }
+
+  # Move the old file aside rather than deleting it: if the swap fails, both
+  # copies still exist and the caller can recover.
+  if ($dest | path exists) {
+    rm -f $aside
+    mv $dest $aside
+  }
+  mv $staged $dest
+  if not ($dest | path exists) {
+    error make { msg: $"copy did not land: ($dest) (staged at ($staged), previous at ($aside))" }
+  }
+  rm -f $aside
+
+  let landed = ((ls $dest | get 0.size) | into int)
+  if $landed != $wanted {
+    error make { msg: $"copy truncated: ($dest) is ($landed) bytes, expected ($wanted)" }
+  }
+  $landed
+}

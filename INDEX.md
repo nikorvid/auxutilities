@@ -1,0 +1,79 @@
+# auxutilities — command index
+
+Agent-facing catalog. This is the source of truth for what is available and how to load it. Skills should point to this file rather than duplicating the list.
+
+## Load
+
+```nu
+use 'C:\workspace2\auxutilities\mod.nu' *
+```
+
+All commands use the `aux-` prefix so a glob import does not shadow Nushell builtins.
+
+## Native core
+
+Everything here is plain Nushell plus two PowerShell backends (`scripts/win32.ps1`, `scripts/process.ps1`). There is no compiled component and no FFI boundary. (An earlier BetterC D shared library was removed: Nushell has no `ffi`/`dlopen`, so no `.nu` file could call it and no command did.)
+
+## Dependencies
+
+Some utilities call external GNU-style tools from [Coreutils for Windows](DEPENDENCIES.md). Call those with `^` (for example `^ls`) so Nushell built-ins do not shadow them. Run `aux-deps-check` to see whether the dependency is available.
+
+## Commands
+
+| Command | Module | Signature | Description |
+| --- | --- | --- | --- |
+| `aux-hello` | `utilities/example.nu` | `[name: string = "world"]` | Smoke-test example: greet a name. Replace with a real utility. |
+| `aux-deps-check` | `utilities/deps.nu` | `[]` | Report whether Coreutils for Windows is available; returns a record. |
+| `aux-project-root` | `utilities/project.nu` | `[marker: string = ".git", path?: string]` | Walk up from `path` to the nearest directory containing `marker`; null when absent. |
+| `aux-tool-check` | `utilities/project.nu` | `[--tools: list<string> = ["nu" "git" "cargo" "dmd" "gcc" "powershell" "winget"]]` | Report found/external/path for development tools; a missing tool is a row, not an error. |
+| `aux-rust-path` | `utilities/dev-env.nu` | `[]` | Return the MSYS2 UCRT bin path. |
+| `aux-with-rust-env` | `utilities/dev-env.nu` | `[closure: closure]` | Run a closure with UCRT bin prepended to PATH. |
+| `aux-with-path` | `utilities/dev-env.nu` | `[dirs: any, closure: closure]` | Run a closure with one directory, or a list, prepended to PATH. |
+| `aux-process-children` | `utilities/process.nu` | `[pid: int]` | List direct children of a pid. |
+| `aux-process-tree` | `utilities/process.nu` | `[pid: int]` | List all descendants of a pid. |
+| `aux-webview-children` | `utilities/process.nu` | `[pid: int]` | Count WebView2 child processes. |
+| `aux-process-stop-tree` | `utilities/process.nu` | `[pid: int, --dry-run]` | Stop a pid and its descendants; refuses self, ancestors and OS-critical names. |
+| `aux-process-find` | `utilities/process.nu` | `[name?: string, --cmdline: string]` | Find processes by name and/or command line as `{pid, ppid, name, cmdline, started}`. |
+| `aux-process-stop-name` | `utilities/process.nu` | `[name: string, --tree, --dry-run]` | Stop processes matching a name; returns `{matched, stopped, blocked}`; refuses a pattern that matches every process. |
+| `aux-port-check` | `utilities/port.nu` | `[port: int]` | Who listens on a port: `{port, listening, protocol, address, pid, process}`. |
+| `aux-wait-for-port` | `utilities/port.nu` | `[port: int, --timeout: int = 30, --interval: int = 250]` | Block until a port listens; raises on timeout. |
+| `aux-window-screenshot` | `utilities/win32.nu` | `[hwnd: int, path: string]` | Capture a window via DWM bounds; refuses a minimised window; writes beside the target and renames into place. |
+| `aux-menu-click` | `utilities/win32.nu` | `[hwnd: int, item: string]` | Click a Win32 menu item by exact path; strips `&` mnemonics, TAB accelerators and a trailing ellipsis; raises with the available labels. |
+| `aux-dialog-list` | `utilities/win32.nu` | `[process_id: int]` | List visible `#32770` dialogs owned by a pid. |
+| `aux-dialog-accept` | `utilities/win32.nu` | `[process_id: int]` | Accept the first visible modal dialog of a pid. |
+| `aux-window-list` | `utilities/win32.nu` | `[process_id?: int, --all]` | List top-level windows as `{hwnd, pid, title, class, visible}`; visible only unless `--all`. |
+| `aux-window-focus` | `utilities/win32.nu` | `[hwnd: int]` | Raise a window and try to foreground it; returns `OK` or `RAISED`, raises if it can do neither. |
+| `aux-window-post` | `utilities/win32.nu` | `[hwnd: int, msg: int, w: int = 0, l: int = 0]` | Post a raw Windows message (`WM_COMMAND` 0x111, `WM_KEYDOWN` 0x100, ...). |
+| `aux-mouse-click` | `utilities/win32.nu` | `[x: int, y: int, button: string = "left"]` | Move the cursor and click in logical (96-dpi) screen coordinates; negative values address monitors left of or above the primary. |
+| `aux-git-root` | `utilities/git.nu` | `[path?: string]` | Absolute root of a git repository (bare repos included). |
+| `aux-git-branch` | `utilities/git.nu` | `[path?: string]` | Current branch name; empty on a detached HEAD. |
+| `aux-git-changed` | `utilities/git.nu` | `[path?: string, --staged]` | Changed files as `{status, staged, file, old}`; NUL-parsed, so renames and non-ASCII paths survive. |
+| `aux-git-log` | `utilities/git.nu` | `[path?: string, --count: int = 5]` | Recent commits as `{hash, subject}` records. |
+| `aux-file-normalize` | `utilities/text.nu` | `[path: string, ending: string = "lf"]` | Normalize CRLF/CR/LF in place; returns `{path, ending, changed}`; refuses UTF-16 rather than transcoding. |
+| `aux-text-squeeze` | `utilities/text.nu` | `[text: string]` | Collapse whitespace runs to one space. |
+| `aux-text-lines` | `utilities/text.nu` | `[path: string]` | Non-empty, trimmed lines from a file. |
+| `aux-file-backup` | `utilities/text.nu` | `[path: string, --force]` | Copy a file to `<path>.bak`; refuses to clobber an existing backup. |
+| `aux-grep` | `utilities/search.nu` | `[pattern: string, path?: string, --ext: list<string> = [], --ignore-case, --max-kb: int = 2048, --all]` | Regex-search files; `{file, line, text}` records; `--ext` is case-insensitive, `--max-kb 0` disables the cap. |
+| `aux-grep-count` | `utilities/search.nu` | `[pattern: string, path?: string, --ext: list<string> = [], --ignore-case, --max-kb: int = 2048, --all]` | Count matching lines without returning the records. |
+| `aux-file-excerpt` | `utilities/search.nu` | `[path: string, --line: int, --pattern: string, --context: int = 2]` | Untrimmed lines around an anchor, as `{line, text}`; splits LF/CRLF/lone-CR, strips a UTF-8 BOM. |
+| `aux-catalog` | `utilities/catalog.nu` | `[]` | Parse the command table into records. |
+| `aux-find-command` | `utilities/catalog.nu` | `[pattern: string]` | Search commands and descriptions. |
+| `aux-log-parse` | `utilities/log.nu` | `[path?: string, --dialect: string = "engine"]` | Parse a log into `{level, message, line, log_line, file, column}`; `line` is the source line when the format carries one; dialects `engine`, `d`, `auto`. |
+| `aux-log-errors` | `utilities/log.nu` | `[path?: string, --dialect: string = "engine"]` | Only the error-level records from a log. |
+| `aux-shot-diff` | `utilities/shot.nu` | `[baseline: string, candidate: string, --fuzz: string = "0%"]` | Count differing pixels; needs `magick`, raises when the comparison itself fails. |
+| `aux-shot-accept` | `utilities/shot.nu` | `[baseline: string, candidate: string]` | Promote the candidate to the baseline; refuses empty, non-PNG or same-file candidates. |
+| `aux-asset-lint` | `utilities/asset.nu` | `[dir?: string, --max-kb: int = 4096]` | Lint assets: naming, extension allowlist, size budget, power-of-two PNGs. |
+
+## Authoring conventions
+
+- One `.nu` file per utility group under `utilities/`.
+- Public commands are `export def`, prefixed `aux-`, with a `#` doc comment; add an `# Example` block when the call is not obvious (12 commands still lack one).
+- Register the module in `utilities/mod.nu` with `export use <name>.nu *`.
+- Add `tests/<name>_test.nu` using the helpers in `tests/_assert.nu` (`assert-equal`, `assert-true`, `assert-raises`, `assert-parse-fails`); this Nushell has no built-in `assert`. Module names with a hyphen become an underscore in the test filename (`dev-env.nu` → `dev_env_test.nu`).
+- Keep this index updated; `tests/invariants_test.nu` fails if a row, the command and its parameters disagree.
+
+## Verification
+
+```nu
+nu C:\workspace2\auxutilities\tests\run-tests.nu
+```

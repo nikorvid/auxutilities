@@ -1,0 +1,310 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="1315" viewBox="0 0 1440 1315" font-family="'Segoe UI', system-ui, -apple-system, sans-serif">
+  <title>How an AI agent uses auxutilities</title>
+
+  <style>
+    .t  { font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; }
+    .m  { font-family: Consolas, 'Cascadia Mono', 'Courier New', monospace; }
+    .step-t  { font-size: 13.5px; font-weight: 600; fill: #0f172a; }
+    .step-d  { font-size: 11.5px; fill: #475569; }
+    .grp-h   { font-size: 12.5px; font-weight: 700; letter-spacing: .3px; }
+    .chip    { font-size: 11.5px; fill: #1e293b; }
+    .ext     { font-size: 11px;   fill: #1e293b; }
+    .lbl     { font-size: 10.5px; fill: #94a3b8; }
+  </style>
+
+  <rect width="1440" height="1315" fill="#f8fafc"/>
+
+  <!-- ===================== TITLE ===================== -->
+  <text x="48" y="52" font-size="25" font-weight="700" fill="#0f172a">When an AI agent uses auxutilities</text>
+  <text x="48" y="78" font-size="13.5" fill="#64748b">Read the notes, load the library, run the loop, report back — one Nushell turn.</text>
+
+  <!-- ===================== BAND A : THE AGENT ===================== -->
+  <rect x="48" y="100" width="1392" height="110" rx="16" fill="#0f172a"/>
+
+  <rect x="72" y="126" width="210" height="58" rx="10" fill="#1e293b" stroke="#334155"/>
+  <text x="177" y="151" text-anchor="middle" font-size="16" font-weight="700" fill="#f8fafc">AI agent</text>
+  <text x="177" y="170" text-anchor="middle" font-size="11" fill="#94a3b8">reads · decides · verifies</text>
+
+  <path d="M286 155 H324" stroke="#475569" stroke-width="1.5"/>
+  <polygon points="332,155 324,150 324,160" fill="#475569"/>
+
+  <rect x="338" y="139" width="77"  height="32" rx="8" fill="#f8fafc"/>
+  <text class="m" x="376.5" y="159" text-anchor="middle" font-size="11" fill="#0f172a">AGENTS.md</text>
+  <rect x="425" y="139" width="71"  height="32" rx="8" fill="#f8fafc"/>
+  <text class="m" x="460.5" y="159" text-anchor="middle" font-size="11" fill="#0f172a">SKILL.md</text>
+  <rect x="506" y="139" width="71"  height="32" rx="8" fill="#f8fafc"/>
+  <text class="m" x="541.5" y="159" text-anchor="middle" font-size="11" fill="#0f172a">INDEX.md</text>
+
+  <path d="M581 155 H629" stroke="#475569" stroke-width="1.5"/>
+  <polygon points="637,155 629,150 629,160" fill="#475569"/>
+
+  <rect x="645" y="132" width="440" height="46" rx="8" fill="#020617" stroke="#334155"/>
+  <text class="m" x="661" y="160" font-size="13" fill="#7dd3fc">use 'C:\workspace2\auxutilities\mod.nu' *</text>
+
+  <text x="1101" y="160" font-size="13" fill="#94a3b8">→ 41 <tspan font-weight="700" fill="#e2e8f0">aux-</tspan> commands in scope</text>
+
+  <!-- A → left panel -->
+  <path d="M324 214 V226" stroke="#cbd5e1" stroke-width="1.5"/>
+  <polygon points="324,234 318,226 330,226" fill="#94a3b8"/>
+  <text class="lbl" x="338" y="227">one turn</text>
+
+  <!-- A → right panel -->
+  <path d="M1000 214 V226" stroke="#cbd5e1" stroke-width="1.5"/>
+  <polygon points="1000,234 994,226 1006,226" fill="#94a3b8"/>
+  <text class="lbl" x="1014" y="227">commands in scope</text>
+
+  <!-- ===================== BAND B-LEFT : THE TURN ===================== -->
+  <rect x="48" y="234" width="520" height="857" rx="16" fill="#ffffff" stroke="#e2e8f0"/>
+  <text x="72" y="270" font-size="14" font-weight="700" fill="#0f172a">A single agent turn</text>
+
+  <!-- step 1 -->
+  <rect x="100" y="290" width="448" height="85" rx="10" fill="#f8fafc" stroke="#e2e8f0"/>
+  <text class="step-t" x="120" y="316">1 · Read the notes</text>
+  <text class="m step-d" x="120" y="340">AGENTS.md → INDEX.md → SKILL.md</text>
+  <text class="m step-d" x="120" y="359">aux-find-command &lt;pattern&gt; — never guess a command</text>
+
+  <path d="M324 375 V385" stroke="#cbd5e1" stroke-width="1.5"/>
+  <polygon points="324,395 318,385 330,385" fill="#94a3b8"/>
+
+  <!-- step 2 -->
+  <rect x="100" y="395" width="448" height="85" rx="10" fill="#f8fafc" stroke="#e2e8f0"/>
+  <text class="step-t" x="120" y="421">2 · Load the library</text>
+  <text class="m step-d" x="120" y="445">use 'C:\workspace2\auxutilities\mod.nu' *</text>
+  <text class="m step-d" x="120" y="464">41 aux- commands arrive at once</text>
+
+  <path d="M324 480 V490" stroke="#cbd5e1" stroke-width="1.5"/>
+  <polygon points="324,500 318,490 330,490" fill="#94a3b8"/>
+
+  <!-- step 3 -->
+  <rect x="100" y="500" width="448" height="85" rx="10" fill="#f8fafc" stroke="#e2e8f0"/>
+  <text class="step-t" x="120" y="526">3 · Prepare the build env</text>
+  <text class="m step-d" x="120" y="550">aux-with-rust-env { ^cargo build }</text>
+  <text class="m step-d" x="120" y="569">prepends C:\msys64\ucrt64\bin — no MSVC on this box</text>
+
+  <path d="M324 585 V595" stroke="#cbd5e1" stroke-width="1.5"/>
+  <polygon points="324,605 318,595 330,595" fill="#94a3b8"/>
+
+  <!-- step 4 -->
+  <rect x="100" y="605" width="448" height="104" rx="10" fill="#f8fafc" stroke="#e2e8f0"/>
+  <text class="step-t" x="120" y="631">4 · Drive the running app</text>
+  <text class="m step-d" x="120" y="655">aux-window-screenshot &lt;hwnd&gt; out.png</text>
+  <text class="m step-d" x="120" y="674">aux-menu-click &lt;hwnd&gt; "File&gt;Open" · aux-dialog-list &lt;pid&gt;</text>
+  <text class="m step-d" x="120" y="693">aux-process-stop-tree &lt;pid&gt;</text>
+
+  <path d="M324 709 V719" stroke="#cbd5e1" stroke-width="1.5"/>
+  <polygon points="324,729 318,719 330,719" fill="#94a3b8"/>
+
+  <!-- step 5 -->
+  <rect x="100" y="729" width="448" height="85" rx="10" fill="#f8fafc" stroke="#e2e8f0"/>
+  <text class="step-t" x="120" y="755">5 · Read what the engine said</text>
+  <text class="m step-d" x="120" y="779">aux-log-parse build.log → {level, message, line, log_line, file}</text>
+  <text class="m step-d" x="120" y="798">aux-log-errors — Godot "ERROR:" / "SCRIPT ERROR:"</text>
+
+  <path d="M324 814 V824" stroke="#cbd5e1" stroke-width="1.5"/>
+  <polygon points="324,834 318,824 330,824" fill="#94a3b8"/>
+
+  <!-- step 6 -->
+  <rect x="100" y="834" width="448" height="104" rx="10" fill="#f8fafc" stroke="#e2e8f0"/>
+  <text class="step-t" x="120" y="860">6 · Give it eyes</text>
+  <text class="m step-d" x="120" y="918">aux-shot-diff base.png now.png "1%" → pixels changed</text>
+  <text class="m step-d" x="120" y="903">aux-shot-accept base.png now.png → new golden image</text>
+  <text class="m step-d" x="120" y="922">aux-asset-lint assets → naming · ext · size · power-of-two</text>
+
+  <path d="M324 938 V948" stroke="#cbd5e1" stroke-width="1.5"/>
+  <polygon points="324,958 318,948 330,948" fill="#94a3b8"/>
+
+  <!-- step 7 -->
+  <rect x="100" y="958" width="448" height="85" rx="10" fill="#f8fafc" stroke="#e2e8f0"/>
+  <text class="step-t" x="120" y="984">7 · Verify, then report</text>
+  <text class="m step-d" x="120" y="1008">nu tests\run-tests.nu → 16 files, 0 failed</text>
+  <text class="m step-d" x="120" y="1027">fix → back to step 1</text>
+
+  <!-- loop back -->
+  <path d="M324 1043 V1065 H72 V332 H92" fill="none" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="5 4"/>
+  <polygon points="100,332 92,327 92,337" fill="#94a3b8"/>
+  <text x="86" y="734" transform="rotate(-90 86 700)" text-anchor="middle" font-size="11" fill="#94a3b8">iterate</text>
+
+  <!-- ===================== BAND B-RIGHT : THE SURFACE ===================== -->
+  <rect x="608" y="234" width="784" height="857" rx="16" fill="#ffffff" stroke="#e2e8f0"/>
+  <text x="632" y="270" font-size="14" font-weight="700" fill="#0f172a">The library surface — 41 commands</text>
+
+  <!-- G1 Discover & catalog -->
+  <rect x="632" y="288" width="736" height="74" rx="12" fill="#e0f2fe" stroke="#0284c7" stroke-opacity=".35"/>
+  <text class="grp-h" x="648" y="312" fill="#0284c7">Discover &amp; catalog</text>
+  <rect x="1320" y="297" width="32" height="18" rx="9" fill="#0284c7" fill-opacity=".15"/>
+  <text x="1336" y="310" text-anchor="middle" font-size="10.5" font-weight="700" fill="#0284c7">4</text>
+  <g>
+    <rect x="648"  y="322" width="130" height="26" rx="7" fill="#ffffff" stroke="#0284c7" stroke-opacity=".3"/>
+    <text class="m chip" x="713"  y="339" text-anchor="middle">aux-project-root</text>
+    <rect x="786"  y="322" width="110" height="26" rx="7" fill="#ffffff" stroke="#0284c7" stroke-opacity=".3"/>
+    <text class="m chip" x="841"  y="339" text-anchor="middle">aux-tool-check</text>
+    <rect x="904"  y="322" width="97"  height="26" rx="7" fill="#ffffff" stroke="#0284c7" stroke-opacity=".3"/>
+    <text class="m chip" x="952.5" y="339" text-anchor="middle">aux-catalog</text>
+    <rect x="1009" y="322" width="130" height="26" rx="7" fill="#ffffff" stroke="#0284c7" stroke-opacity=".3"/>
+    <text class="m chip" x="1074" y="339" text-anchor="middle">aux-find-command</text>
+  </g>
+
+  <!-- G2 Toolchain & deps -->
+  <rect x="632" y="380" width="736" height="74" rx="12" fill="#e0e7ff" stroke="#4f46e5" stroke-opacity=".35"/>
+  <text class="grp-h" x="648" y="404" fill="#4f46e5">Toolchain &amp; deps</text>
+  <rect x="1320" y="389" width="32" height="18" rx="9" fill="#4f46e5" fill-opacity=".15"/>
+  <text x="1336" y="402" text-anchor="middle" font-size="10.5" font-weight="700" fill="#4f46e5">5</text>
+  <g>
+    <rect x="648"  y="414" width="110" height="26" rx="7" fill="#ffffff" stroke="#4f46e5" stroke-opacity=".3"/>
+    <text class="m chip" x="703"  y="431" text-anchor="middle">aux-rust-path</text>
+    <rect x="774"  y="414" width="137" height="26" rx="7" fill="#ffffff" stroke="#4f46e5" stroke-opacity=".3"/>
+    <text class="m chip" x="842.5" y="431" text-anchor="middle">aux-with-rust-env</text>
+    <rect x="927"  y="414" width="112" height="26" rx="7" fill="#ffffff" stroke="#4f46e5" stroke-opacity=".3"/>
+    <text class="m chip" x="983"  y="431" text-anchor="middle">aux-with-path</text>
+    <rect x="1055" y="414" width="117" height="26" rx="7" fill="#ffffff" stroke="#4f46e5" stroke-opacity=".3"/>
+    <text class="m chip" x="1113.5" y="431" text-anchor="middle">aux-deps-check</text>
+    <rect x="1188" y="414" width="84"  height="26" rx="7" fill="#ffffff" stroke="#4f46e5" stroke-opacity=".3"/>
+    <text class="m chip" x="1230" y="431" text-anchor="middle">aux-hello</text>
+  </g>
+
+  <!-- G3 Git & text -->
+  <rect x="632" y="472" width="736" height="142" rx="12" fill="#ede9fe" stroke="#7c3aed" stroke-opacity=".35"/>
+  <text class="grp-h" x="648" y="496" fill="#7c3aed">Git, text &amp; search</text>
+  <rect x="1320" y="481" width="32" height="18" rx="9" fill="#7c3aed" fill-opacity=".15"/>
+  <text x="1336" y="494" text-anchor="middle" font-size="10.5" font-weight="700" fill="#7c3aed">11</text>
+  <g>
+    <rect x="648"  y="506" width="104" height="26" rx="7" fill="#ffffff" stroke="#7c3aed" stroke-opacity=".3"/>
+    <text class="m chip" x="700"  y="523" text-anchor="middle">aux-git-root</text>
+    <rect x="760"  y="506" width="117" height="26" rx="7" fill="#ffffff" stroke="#7c3aed" stroke-opacity=".3"/>
+    <text class="m chip" x="818.5" y="523" text-anchor="middle">aux-git-branch</text>
+    <rect x="885"  y="506" width="124" height="26" rx="7" fill="#ffffff" stroke="#7c3aed" stroke-opacity=".3"/>
+    <text class="m chip" x="947"  y="523" text-anchor="middle">aux-git-changed</text>
+    <rect x="1017" y="506" width="97"  height="26" rx="7" fill="#ffffff" stroke="#7c3aed" stroke-opacity=".3"/>
+    <text class="m chip" x="1065.5" y="523" text-anchor="middle">aux-git-log</text>
+    <rect x="1122" y="506" width="143" height="26" rx="7" fill="#ffffff" stroke="#7c3aed" stroke-opacity=".3"/>
+    <text class="m chip" x="1193.5" y="523" text-anchor="middle">aux-file-normalize</text>
+
+    <rect x="648"  y="540" width="130" height="26" rx="7" fill="#ffffff" stroke="#7c3aed" stroke-opacity=".3"/>
+    <text class="m chip" x="713"  y="557" text-anchor="middle">aux-text-squeeze</text>
+    <rect x="786"  y="540" width="117" height="26" rx="7" fill="#ffffff" stroke="#7c3aed" stroke-opacity=".3"/>
+    <text class="m chip" x="844.5" y="557" text-anchor="middle">aux-text-lines</text>
+    <rect x="911"  y="540" width="124" height="26" rx="7" fill="#ffffff" stroke="#7c3aed" stroke-opacity=".3"/>
+    <text class="m chip" x="973"  y="557" text-anchor="middle">aux-file-backup</text>
+
+    <rect x="648"  y="574" width="81"  height="26" rx="7" fill="#ffffff" stroke="#7c3aed" stroke-opacity=".3"/>
+    <text class="m chip" x="688.5" y="591" text-anchor="middle">aux-grep</text>
+    <rect x="745"  y="574" width="119" height="26" rx="7" fill="#ffffff" stroke="#7c3aed" stroke-opacity=".3"/>
+    <text class="m chip" x="804.5" y="591" text-anchor="middle">aux-grep-count</text>
+    <rect x="880"  y="574" width="131" height="26" rx="7" fill="#ffffff" stroke="#7c3aed" stroke-opacity=".3"/>
+    <text class="m chip" x="945.5" y="591" text-anchor="middle">aux-file-excerpt</text>
+  </g>
+
+  <!-- G4 Process, ports & Win32 -->
+  <rect x="632" y="632" width="736" height="176" rx="12" fill="#fef3c7" stroke="#b45309" stroke-opacity=".35"/>
+  <text class="grp-h" x="648" y="656" fill="#b45309">Process, ports &amp; Win32</text>
+  <rect x="1320" y="641" width="32" height="18" rx="9" fill="#b45309" fill-opacity=".15"/>
+  <text x="1336" y="654" text-anchor="middle" font-size="10.5" font-weight="700" fill="#b45309">16</text>
+  <g>
+    <rect x="648"  y="666" width="163" height="26" rx="7" fill="#ffffff" stroke="#b45309" stroke-opacity=".3"/>
+    <text class="m chip" x="729.5" y="683" text-anchor="middle">aux-process-children</text>
+    <rect x="827"  y="666" width="130" height="26" rx="7" fill="#ffffff" stroke="#b45309" stroke-opacity=".3"/>
+    <text class="m chip" x="892"  y="683" text-anchor="middle">aux-process-tree</text>
+    <rect x="973"  y="666" width="163" height="26" rx="7" fill="#ffffff" stroke="#b45309" stroke-opacity=".3"/>
+    <text class="m chip" x="1054.5" y="683" text-anchor="middle">aux-webview-children</text>
+    <rect x="1152" y="666" width="163" height="26" rx="7" fill="#ffffff" stroke="#b45309" stroke-opacity=".3"/>
+    <text class="m chip" x="1233.5" y="683" text-anchor="middle">aux-process-stop-tree</text>
+
+    <rect x="648"  y="700" width="130" height="26" rx="7" fill="#ffffff" stroke="#b45309" stroke-opacity=".3"/>
+    <text class="m chip" x="713"  y="717" text-anchor="middle">aux-process-find</text>
+    <rect x="794"  y="700" width="163" height="26" rx="7" fill="#ffffff" stroke="#b45309" stroke-opacity=".3"/>
+    <text class="m chip" x="875.5" y="717" text-anchor="middle">aux-process-stop-name</text>
+    <rect x="973"  y="700" width="124" height="26" rx="7" fill="#ffffff" stroke="#b45309" stroke-opacity=".3"/>
+    <text class="m chip" x="1035" y="717" text-anchor="middle">aux-port-check</text>
+    <rect x="1113" y="700" width="137" height="26" rx="7" fill="#ffffff" stroke="#b45309" stroke-opacity=".3"/>
+    <text class="m chip" x="1181.5" y="717" text-anchor="middle">aux-wait-for-port</text>
+
+    <rect x="648"  y="734" width="163" height="26" rx="7" fill="#ffffff" stroke="#b45309" stroke-opacity=".3"/>
+    <text class="m chip" x="729.5" y="751" text-anchor="middle">aux-window-screenshot</text>
+    <rect x="827"  y="734" width="117" height="26" rx="7" fill="#ffffff" stroke="#b45309" stroke-opacity=".3"/>
+    <text class="m chip" x="885.5" y="751" text-anchor="middle">aux-menu-click</text>
+    <rect x="960"  y="734" width="124" height="26" rx="7" fill="#ffffff" stroke="#b45309" stroke-opacity=".3"/>
+    <text class="m chip" x="1022" y="751" text-anchor="middle">aux-dialog-list</text>
+    <rect x="1100" y="734" width="137" height="26" rx="7" fill="#ffffff" stroke="#b45309" stroke-opacity=".3"/>
+    <text class="m chip" x="1168.5" y="751" text-anchor="middle">aux-dialog-accept</text>
+
+    <rect x="648"  y="768" width="124" height="26" rx="7" fill="#ffffff" stroke="#b45309" stroke-opacity=".3"/>
+    <text class="m chip" x="710"  y="785" text-anchor="middle">aux-window-list</text>
+    <rect x="788"  y="768" width="130" height="26" rx="7" fill="#ffffff" stroke="#b45309" stroke-opacity=".3"/>
+    <text class="m chip" x="853"  y="785" text-anchor="middle">aux-window-focus</text>
+    <rect x="934"  y="768" width="124" height="26" rx="7" fill="#ffffff" stroke="#b45309" stroke-opacity=".3"/>
+    <text class="m chip" x="996"  y="785" text-anchor="middle">aux-window-post</text>
+    <rect x="1074" y="768" width="124" height="26" rx="7" fill="#ffffff" stroke="#b45309" stroke-opacity=".3"/>
+    <text class="m chip" x="1136" y="785" text-anchor="middle">aux-mouse-click</text>
+  </g>
+
+  <!-- G5 Game dev -->
+  <rect x="632" y="826" width="736" height="74" rx="12" fill="#d1fae5" stroke="#047857" stroke-opacity=".35"/>
+  <text class="grp-h" x="648" y="850" fill="#047857">Game dev</text>
+  <rect x="1320" y="835" width="32" height="18" rx="9" fill="#047857" fill-opacity=".15"/>
+  <text x="1336" y="848" text-anchor="middle" font-size="10.5" font-weight="700" fill="#047857">5</text>
+  <g>
+    <rect x="648"  y="860" width="117" height="26" rx="7" fill="#ffffff" stroke="#047857" stroke-opacity=".3"/>
+    <text class="m chip" x="706.5" y="877" text-anchor="middle">aux-log-parse</text>
+    <rect x="773"  y="860" width="124" height="26" rx="7" fill="#ffffff" stroke="#047857" stroke-opacity=".3"/>
+    <text class="m chip" x="835"  y="877" text-anchor="middle">aux-log-errors</text>
+    <rect x="905"  y="860" width="117" height="26" rx="7" fill="#ffffff" stroke="#047857" stroke-opacity=".3"/>
+    <text class="m chip" x="963.5" y="877" text-anchor="middle">aux-shot-diff</text>
+    <rect x="1030" y="860" width="130" height="26" rx="7" fill="#ffffff" stroke="#047857" stroke-opacity=".3"/>
+    <text class="m chip" x="1095" y="877" text-anchor="middle">aux-shot-accept</text>
+    <rect x="1168" y="860" width="124" height="26" rx="7" fill="#ffffff" stroke="#047857" stroke-opacity=".3"/>
+    <text class="m chip" x="1230" y="877" text-anchor="middle">aux-asset-lint</text>
+  </g>
+
+  <!-- Conventions footer -->
+  <rect x="632" y="918" width="736" height="150" rx="12" fill="#f1f5f9" stroke="#e2e8f0"/>
+  <text x="652" y="948" font-size="12.5" font-weight="700" fill="#334155">Conventions the agent relies on</text>
+  <text x="652" y="974" font-size="11.5" fill="#475569">· every command is <tspan class="m" fill="#0f172a">aux-</tspan> prefixed, so a glob import never shadows a Nushell builtin</text>
+  <text x="652" y="998" font-size="11.5" fill="#475569">· one <tspan class="m" fill="#0f172a">.nu</tspan> file per group · <tspan class="m" fill="#0f172a">INDEX.md</tspan> is the source of truth · one test file each</text>
+  <text x="652" y="1022" font-size="11.5" fill="#475569">· a missing external tool raises from the command that needs it, naming the tool</text>
+  <text x="652" y="1046" font-size="11.5" fill="#475569">· no compiled component — Nushell plus two PowerShell backends</text>
+
+  <!-- B → C arrows -->
+  <path d="M324 1095 V1107" stroke="#cbd5e1" stroke-width="1.5"/>
+  <polygon points="324,1115 318,1107 330,1107" fill="#94a3b8"/>
+  <text class="lbl" x="338" y="1110">shells out to</text>
+
+  <path d="M1000 1095 V1107" stroke="#cbd5e1" stroke-width="1.5"/>
+  <polygon points="1000,1115 994,1107 1006,1107" fill="#94a3b8"/>
+
+  <!-- ===================== BAND C ===================== -->
+  <rect x="48" y="1115" width="880" height="140" rx="16" fill="#ffffff" stroke="#e2e8f0"/>
+  <text x="72" y="1149" font-size="13" font-weight="700" fill="#0f172a">Outside the library — what it shells out to</text>
+  <g>
+    <rect x="72"  y="1161" width="150" height="26" rx="7" fill="#f1f5f9" stroke="#e2e8f0"/>
+    <text class="m ext" x="147" y="1178" text-anchor="middle">PowerShell · pwsh</text>
+    <rect x="238" y="1161" width="144" height="26" rx="7" fill="#f1f5f9" stroke="#e2e8f0"/>
+    <text class="m ext" x="310" y="1178" text-anchor="middle">ImageMagick · magick</text>
+    <rect x="398" y="1161" width="40"  height="26" rx="7" fill="#f1f5f9" stroke="#e2e8f0"/>
+    <text class="m ext" x="418" y="1178" text-anchor="middle">git</text>
+    <rect x="454" y="1161" width="150" height="26" rx="7" fill="#f1f5f9" stroke="#e2e8f0"/>
+    <text class="m ext" x="529" y="1178" text-anchor="middle">netstat · taskkill</text>
+    <rect x="620" y="1161" width="95"  height="26" rx="7" fill="#f1f5f9" stroke="#e2e8f0"/>
+    <text class="m ext" x="667.5" y="1178" text-anchor="middle">MSYS2 UCRT64</text>
+
+    <rect x="72"  y="1195" width="185" height="26" rx="7" fill="#f1f5f9" stroke="#e2e8f0"/>
+    <text class="m ext" x="164.5" y="1212" text-anchor="middle">Godot / Unity (log dialects)</text>
+    <rect x="273" y="1195" width="162" height="26" rx="7" fill="#f1f5f9" stroke="#e2e8f0"/>
+    <text class="m ext" x="354" y="1212" text-anchor="middle">Win32 · user32 · dwmapi</text>
+  </g>
+  <text x="72" y="1243" font-size="11.5" fill="#64748b"><tspan class="m" fill="#0f172a">internal.nu</tspan> resolves the Windows binaries from <tspan class="m" fill="#0f172a">System32</tspan>, so a planted executable in the current directory is never run.</text>
+
+  <rect x="952" y="1115" width="440" height="140" rx="16" fill="#ffffff" stroke="#e2e8f0"/>
+  <text x="976" y="1149" font-size="13" font-weight="700" fill="#0f172a">Verification</text>
+  <rect x="976" y="1161" width="392" height="32" rx="8" fill="#0f172a"/>
+  <text class="m" x="992" y="1182" font-size="12.5" fill="#7dd3fc">nu tests\run-tests.nu</text>
+  <text x="976" y="1221" font-size="15" font-weight="700" fill="#047857">15 test files · 0 failed</text>
+  <text x="976" y="1243" font-size="11.5" fill="#64748b">re-run after every change, then report</text>
+
+  <!-- return arrow -->
+  <path d="M1392 1185 H1416 V155 H1400" fill="none" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="5 4"/>
+  <polygon points="1392,155 1400,149 1400,161" fill="#94a3b8"/>
+  <text x="1406" y="660" transform="rotate(-90 1406 660)" text-anchor="middle" font-size="11" fill="#94a3b8">report back</text>
+
+  <!-- ===================== FOOTER ===================== -->
+  <text x="720" y="1291" text-anchor="middle" font-size="11.5" fill="#94a3b8">auxutilities · C:\workspace2\auxutilities · 41 commands · 15 test files · Nushell only, no compiled component</text>
+</svg>

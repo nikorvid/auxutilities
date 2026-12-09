@@ -1,0 +1,102 @@
+# Win32 helpers backed by scripts/win32.ps1.
+
+use internal.nu [ps-exe]
+
+const win32_ps1 = (path self | path dirname | path join '..' 'scripts' 'win32.ps1')
+
+# Run win32.ps1 and raise on a non-zero exit.
+#
+# Only the first stderr line is used: the rest is PowerShell's call-site
+# bracket, which buries the actual reason.
+#
+# `--extra-env` passes values through the environment rather than argv, because
+# a non-ASCII command-line argument is mangled on the way through the native
+# command line.
+def run-win32 [args: list<any>, --extra-env: record = {}] {
+  let exe = (ps-exe)
+  let result = (with-env $extra_env {
+      ^$exe -NoProfile -ExecutionPolicy Bypass -File $win32_ps1 ...$args | complete
+    })
+  if $result.exit_code != 0 {
+    let why = (($result.stderr | default '') | str trim | lines | first)
+    error make {
+      msg: (if $why == null { $"win32 helper exited ($result.exit_code)" } else { $why })
+    }
+  }
+  $result.stdout | str trim
+}
+
+# Screenshot a native window using DWM extended frame bounds (excludes shadow).
+#
+# The PNG is written beside the target and renamed into place, so an existing
+# screenshot is never truncated. Raises on a minimised window, whose bounds
+# lie far off-screen, and on any failure to write the file.
+#
+# # Example
+# > aux-window-screenshot 12345 'C:\temp\window.png'
+export def aux-window-screenshot [hwnd: int, path: string] {
+  run-win32 ['-Action' 'Screenshot' '-Hwnd' $hwnd] --extra-env { AUX_PATH: $path }
+}
+
+# Click a Win32 menu item by path, e.g. "File>Open", without a mouse.
+#
+# Item text is matched exactly after stripping `&` mnemonics and a trailing
+# ellipsis; an ambiguous or missing item raises with the available labels,
+# instead of firing the first substring match.
+export def aux-menu-click [hwnd: int, item: string] {
+  run-win32 ['-Action' 'MenuClick' '-Hwnd' $hwnd] --extra-env { AUX_ITEM: $item }
+}
+
+# List top-level windows as {hwnd, pid, title, class, visible} records.
+# Without a pid this lists visible windows only; pass --all for every one.
+#
+# # Example
+# > aux-window-list | where title =~ 'Chrome'
+export def aux-window-list [process_id?: int, --all] {
+  let psargs = ['-Action' 'Windows' '-ProcessId' ($process_id | default 0)]
+  let psargs = (if $all { $psargs | append '-All' } else { $psargs })
+  run-win32 $psargs | from json | sort-by pid hwnd
+}
+
+# Raise a window and try to send it to the foreground.
+# Returns "OK" when it is foreground, "RAISED" when Windows refused the
+# foreground lock but the window was lifted in the z-order; raises when neither
+# happened.
+#
+# # Example
+# > aux-window-focus 12345
+export def aux-window-focus [hwnd: int] {
+  run-win32 ['-Action' 'Focus' '-Hwnd' $hwnd]
+}
+
+# Post a raw Windows message to a window (WM_COMMAND 0x111, WM_KEYDOWN 0x100 ...).
+#
+# This can close a window or press a button in any app, so resolve the hwnd
+# with aux-window-list first.
+#
+# # Example
+# > aux-window-post 12345 0x111 1 0
+export def aux-window-post [hwnd: int, msg: int, w: int = 0, l: int = 0] {
+  run-win32 ['-Action' 'Post' '-Hwnd' $hwnd '-Msg' $msg '-W' $w '-L' $l]
+}
+
+# Move the cursor and click a mouse button (left, right or middle).
+#
+# Operates on the real desktop. Coordinates are logical (96-dpi) screen pixels
+# and may be negative for a monitor left of or above the primary one.
+#
+# # Example
+# > aux-mouse-click 640 360 right
+export def aux-mouse-click [x: int, y: int, button: string = "left"] {
+  run-win32 ['-Action' 'MouseClick' '-X' $x '-Y' $y '-Button' $button]
+}
+
+# List visible #32770 modal dialogs owned by a process.
+export def aux-dialog-list [process_id: int] {
+  run-win32 ['-Action' 'Dialogs' '-ProcessId' $process_id] | from json
+}
+
+# Accept the first visible modal dialog of a process (WM_COMMAND id 1).
+export def aux-dialog-accept [process_id: int] {
+  run-win32 ['-Action' 'AcceptDialog' '-ProcessId' $process_id]
+}

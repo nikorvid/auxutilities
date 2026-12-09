@@ -1,0 +1,61 @@
+# auxutilities
+
+Small, reusable Nushell utilities shared by agents doing software-development work.
+
+A pack of 41 `aux-`-prefixed Nushell commands for the work agents repeat: file search with line numbers, exact file excerpts for edit anchors, process and port lookup, Win32 window control, git helpers, log and build-output parsing, and screenshot diffing. Every command is tested, and the suite checks that the catalogue, the code and the tests agree.
+
+## Layout
+
+| Path | Purpose |
+| --- | --- |
+| `mod.nu` | Root module. `use ... *` this to load the whole library. |
+| `utilities/` | One `.nu` module per utility group. |
+| `utilities/mod.nu` | Aggregator — export each utility module here. |
+| `utilities/internal.nu` | Private shared helpers (exe resolution, encoding, safe copy, glob escaping). Not exported. |
+| `utilities/_template.nu` | Copy this when adding a new utility. |
+| `AGENTS.md` | Agent notes: machine conventions and worked examples per command family. |
+| `INDEX.md` | Agent-facing command catalog. Skills should point here. |
+| `scripts/` | PowerShell helpers used by the Win32 and process utilities. |
+| `DEPENDENCIES.md` | External tool dependencies, install steps, and Windows caveats. |
+| `SKILL.md` | Skill definition that makes this repo directly consumable by an agent. |
+| `docs/` | `agent-session.svg` (how the library is used) and `audit-2026-12.md` (15-agent review and backlog). |
+| `tests/` | `run-tests.nu`, one `*_test.nu` per utility module, `fixtures/`, and `invariants_test.nu`. |
+| `examples/` | Small runnable usage examples. |
+
+## Dependency
+
+The commands shell out to `git`, `powershell`/`pwsh`, `netstat`, `taskkill` and `magick` (ImageMagick). The Windows binaries are resolved by absolute path from `%SystemRoot%\System32` so a same-named executable in the current directory cannot be executed instead; a missing tool raises from the command that needs it. `aux-deps-check` and `DEPENDENCIES.md` still describe an older Coreutils-based dependency that no command actually uses — treat both as stale (see `docs/audit-2026-12.md`).
+
+There is no compiled component: the library is plain Nushell plus two PowerShell scripts. An earlier BetterC D shared library was removed — Nushell has no FFI, so nothing could call it.
+
+## Use it
+
+From Nushell:
+
+```nu
+use 'C:\workspace2\auxutilities\mod.nu' *
+
+aux-hello "world"
+```
+
+Or add the `use` line to your `config.nu` so the utilities load in every session.
+
+Because commands are glob-imported into the global scope, every public command is prefixed `aux-` to avoid colliding with Nushell builtins or other libraries.
+
+## Run the tests
+
+```nu
+nu C:\workspace2\auxutilities\tests\run-tests.nu
+```
+
+## Add a utility
+
+1. Copy `utilities/_template.nu` to `utilities/<name>.nu` and rename the command.
+2. Add `export use <name>.nu *` to `utilities/mod.nu`.
+3. Add `tests/<name>_test.nu` using `assert-equal` / `assert-true` / `assert-raises` from `tests/_assert.nu` — there is no built-in `assert`. A hyphen in the module name becomes an underscore here (`dev-env.nu` → `dev_env_test.nu`).
+4. Add a row to `INDEX.md` so agents can discover it; `tests/invariants_test.nu` fails if the row and the command disagree.
+5. Run the test harness.
+
+## Packaging / skills
+
+`INDEX.md` is the stable reference an agent skill should point to. `SKILL.md` is the skill body, installable as a skill in its own right; update it when the catalog changes. The repo is plain files, so it can be zipped, published, or git-installed without changing the layout.
