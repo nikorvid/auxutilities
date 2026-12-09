@@ -45,14 +45,19 @@ Every `aux-` name used in these files is checked against the catalogue — see
 | Read INDEX.md as data, search it by intent, verify it | [`catalogue.nu`](catalogue.nu) | `aux-catalog`, `aux-catalog-check`, `aux-find-command` |
 | Can this machine do X today? One row per capability | [`readiness.nu`](readiness.nu) | `aux-deps-check`, `aux-semver-compare` |
 | Holding an error? Match the message, get the one-line fix | [`troubleshooting.md`](troubleshooting.md) | every module (error text) |
+| Writing an `execute` call: correct parameter, paths, parallelism | [`code-mode.md`](code-mode.md) | `execute`, `search`, `tools.nushell.evaluate` |
 
 ## Troubleshooting by message
 
-[`troubleshooting.md`](troubleshooting.md) is the only Markdown recipe: it is
-keyed on the exact error strings the library raises, not on a task. Start there
+[`troubleshooting.md`](troubleshooting.md) is the error-first Markdown recipe:
+it is keyed on the exact error strings the library raises, not on a task. Start there
 when you already have a failure — `backup already exists:` goes to
 `edit-safely.nu`, `no such window:` to `windows-observe.nu`, and so on. Each
 entry quotes the fragment verbatim from `utilities/` so it is greppable.
+
+[`code-mode.md`](code-mode.md) covers the boundary before any command runs: the
+argument shape `execute` expects, why a path or a `$` disappears, and how to
+batch calls. Reach for it when a tool call itself failed validation.
 
 ## Cross-reference
 

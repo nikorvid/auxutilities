@@ -54,8 +54,19 @@ def doc-param [text: string] {
   let has_type = (not ($rest | is-empty))
   let optional_mark = ($raw_name | str ends-with '?')
   let name = ($raw_name | str replace --regex '\?$' '' | str replace --all '_' '-')
+  let is_rest = ($name | str starts-with '...')
 
-  if $is_named and (not $has_type) {
+  if $is_rest {
+    # `...args` is a rest parameter: `scope commands` calls the kind `rest` and
+    # omits the dots, and a rest parameter is always optional.
+    {
+      kind: 'rest'
+      name: ($name | str replace --regex '^\.\.\.' '')
+      type: (if $has_type { doc-type $rest } else { null })
+      optional: true
+      default: null
+    }
+  } else if $is_named and (not $has_type) {
     {kind: 'switch', name: $name, type: null, optional: true, default: null}
   } else if $is_named {
     {kind: 'named', name: $name, type: (doc-type $rest), optional: true, default: (doc-default $rest)}
@@ -113,10 +124,11 @@ def live-signature [cmd: record] {
   if ($keys | is-empty) { return [] }
 
   ($keys | each { |key| $rec | get $key } | flatten)
-  | where { |p| $p.parameter_type in ['positional' 'named' 'switch'] }
+  | where { |p| $p.parameter_type in ['positional' 'named' 'switch' 'rest'] }
   | each { |p|
       {
-        kind: $p.parameter_type
+        # A rest parameter is written `...name` in INDEX and `name` by `scope commands`.
+        kind: (if $p.parameter_type == 'rest' { 'rest' } else { $p.parameter_type })
         name: ($p.parameter_name | str replace --all '_' '-')
         type: (normalise-type $p.syntax_shape)
         optional: (if $p.parameter_type == 'positional' { $p.is_optional } else { true })

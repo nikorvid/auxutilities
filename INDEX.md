@@ -30,6 +30,9 @@ No command calls Coreutils. The external tools are `git`, `powershell`/`pwsh`, `
 | `aux-rust-path` | `utilities/dev-env.nu` | `[]` | Return the MSYS2 UCRT bin path. |
 | `aux-with-rust-env` | `utilities/dev-env.nu` | `[closure: closure]` | Run a closure with UCRT bin prepended to PATH. |
 | `aux-with-path` | `utilities/dev-env.nu` | `[dirs: any, closure: closure]` | Run a closure with one directory, or a list, prepended to PATH. |
+| `aux-run` | `utilities/run.nu` | `[cmd: list<string>, --cwd: string, --timeout: int = 0, --stdin: string, --envs: record = {}]` | Run an argv list, capturing `{command, cwd, exit, ok, stdout, stderr, duration_ms, timed_out}`; a non-zero exit is a result, `--timeout` kills and reports `timed_out`. |
+| `aux-time` | `utilities/run.nu` | `[closure: closure]` | Time a closure in whole milliseconds; returns `{ms, result}`. |
+| `aux-ps` | `utilities/ps.nu` | `[script: string, ...args: any, --timeout: int = 0]` | Run a PowerShell script through the resolved `powershell.exe`, capturing `{script, exit, ok, stdout, stderr, duration_ms, timed_out}`. |
 | `aux-process-children` | `utilities/process.nu` | `[pid: int]` | List direct children of a pid. |
 | `aux-process-tree` | `utilities/process.nu` | `[pid: int]` | List all descendants of a pid. |
 | `aux-webview-children` | `utilities/process.nu` | `[pid: int]` | Count WebView2 child processes. |
@@ -60,6 +63,8 @@ No command calls Coreutils. The external tools are `git`, `powershell`/`pwsh`, `
 | `aux-catalog` | `utilities/catalog.nu` | `[]` | Parse the command table into records. |
 | `aux-find-command` | `utilities/catalog.nu` | `[pattern: string]` | Search commands, descriptions, signatures and modules. |
 | `aux-catalog-check` | `utilities/catalog-check.nu` | `[--no-fail]` | Check INDEX.md against live commands: bijection, complete rows, duplicate exports and full signature (kind/type/optionality/default); raises unless `--no-fail`. |
+| `aux-nu-check` | `utilities/nucheck.nu` | `[files: list<string>, --limit: int = 100, --fail]` | Syntax-check Nushell files via `nu --ide-check`; one `{file, severity, message, start, end}` record per diagnostic, `[]` when clean; `--fail` raises on any Error. |
+| `aux-name-check` | `utilities/namecheck.nu` | `[files: list<string>, --fail]` | Check `aux-` names used by files against the catalogue; comments skipped, `.md` scans only fenced `nu` blocks; `--fail` raises with unknown locations. |
 | `aux-log-parse` | `utilities/log.nu` | `[path?: string, --dialect: string = "engine", --max-kb: int = 2048]` | Parse a log into `{level, message, line, log_line, file, column}`; streams, `line` is the source line when known; dialects `engine`, `d`, `auto`. |
 | `aux-log-errors` | `utilities/log.nu` | `[path?: string, --dialect: string = "engine", --max-kb: int = 2048]` | Only the error-level records from a log. |
 | `aux-shot-diff` | `utilities/shot.nu` | `[baseline: string, candidate: string, --fuzz: string = "0%"]` | Count differing pixels; needs `magick`, raises when the comparison itself fails. |
