@@ -95,7 +95,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\check.ps1 -Json
 | `-SkipChecks` | Skip sections 4-6 (syntax, names, samples). |
 | `-SkipFixtures` | Skip section 7 (fixture verification). |
 | `-AllowDirty` | Report uncommitted paths but pass section 8. |
-| `-Json` | Emit only `{sections: [{name, result, detail, ms}], ok}` on stdout; progress lines and the table are suppressed. `ms` is the wall-clock duration (whole milliseconds, `-1` for a section that did not run). Exit codes are unchanged. |
+| `-Tier headless` | Clear `AUX_UI_TESTS` so the gate cannot drive a desktop, and tag the JSON with `"tier": "headless"`. Used by CI; everything else is identical because the UI assertions are opt-in. |
+| `-Json` | Emit only `{sections: [{name, result, detail, ms}], ok, tier}` on stdout; progress lines and the table are suppressed. `ms` is the wall-clock duration (whole milliseconds, `-1` for a section that did not run). Exit codes are unchanged. |
 
 ```powershell
 # parse the JSON (nu needs --stdin when the JSON arrives through a pipe)
@@ -130,3 +131,24 @@ Things that broke, or nearly broke, and must not regress:
   DPI-aware process. On a scaled display the click and the window reported in
   `target` can therefore disagree; compare against `aux-window-list` rather
   than trusting the reported target alone.
+
+## CI
+
+`.github/workflows/check.yml` runs this gate on `windows-latest` with
+`-Tier headless`, on every push and pull request. It installs Nushell from the
+official release archive (no third-party action), then runs:
+
+```powershell
+./scripts/check.ps1 -Json -Tier headless
+```
+
+Why it can run on a bare runner: every fixture is self-owned (the port test
+binds its own listener, the asset test generates its own files), and desktop
+input is opt-in behind `AUX_UI_TESTS`, which `-Tier headless` clears. The UI
+assertions therefore skip rather than clicking a desktop that is not there.
+
+What CI cannot cover: `templates/make-fixtures` needs GDI+ (present on a Windows
+runner, absent on a container image), and the genuinely desktop-bound behaviour —
+window enumeration, menu clicks, focus — is only exercised locally with
+`AUX_UI_TESTS=1`. A green run means "green from a clean checkout", not "the
+desktop half was tested".
