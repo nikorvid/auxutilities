@@ -1,0 +1,47 @@
+# Templates
+
+Starter files for adding a command or a command family. Copy, rename, adapt —
+do not edit in place.
+
+| Template | Copy to | For |
+| --- | --- | --- |
+| `module.nu` | `utilities/<group>.nu` | a new group module: private helper + two exported commands |
+| `test.nu` | `tests/<group>_test.nu` | the matching test: exact assert, `assert-raises --match`, `$env.TEMP` fixture |
+| `index-row.md` | one row in `INDEX.md` | the catalogue row shape and its backtick / pipe rules |
+| `doc-section.md` | one section in `AGENTS.md` | prose for a new command family: bullets, example, pitfall |
+
+`utilities/_template.nu` is the module template that the live tree already
+carries; keep it in step with `module.nu` and point it here instead of
+duplicating prose.
+
+## Order of operations
+
+1. **Module** — copy `module.nu` to `utilities/<group>.nu` and adapt it.
+2. **Register** — add `export use <group>.nu *` to `utilities/mod.nu`.
+   `tests/invariants_test.nu` fails if an exported module is unregistered.
+3. **INDEX row** — add one row per exported command in `INDEX.md`, following
+   `index-row.md`. `aux-catalog-check` verifies the bijection.
+4. **Test** — copy `test.nu` to `tests/<group>_test.nu` (hyphen -> underscore)
+   and reference the new commands. Invariants require the file to exist.
+5. **Run** — `nu tests/run-tests.nu`, or just your file while iterating:
+   `nu tests/<group>_test.nu`.
+
+## Critical constraint: never place a template under `tests/` or `utilities/`
+
+Only these directories hold executable/suite code. A template dropped there
+breaks the suite:
+
+- `tests/` is globbed as `tests/**/*_test.nu` by `tests/run-tests.nu`. A
+  `*_test.nu` there would be **executed** as a real test.
+- `utilities/*.nu` is enumerated by `tests/invariants_test.nu` as **modules**.
+  Every file except `mod.nu`, `internal.nu` and `_template.nu` must export
+  `aux-` commands, be registered in `utilities/mod.nu`, and have a test. A
+  template placed there would be counted as a broken module.
+
+That is why the copyable files live in `templates/`: it is outside both globs,
+so the suite never sees them. `templates/test.nu` is named without a `_test`
+suffix for the same reason, and must be **renamed** when copied into `tests/`.
+
+`utilities/_template.nu` is the single allowed exception: it lives in
+`utilities/` but exports nothing, so `invariants_test.nu` excludes it and it is
+not registered in `utilities/mod.nu`.

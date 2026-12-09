@@ -42,7 +42,7 @@ All public commands are `aux-` prefixed so a glob import cannot shadow Nushell b
 
 - The `assert` command is not available here. Use the helpers in `tests/_assert.nu`: `assert-equal`, `assert-true`, `assert-raises` (with `--match` so the test asserts *why*, not just that something failed), and `assert-parse-fails` (try/catch cannot see a parse error — an unknown flag aborts the file before any assertion runs).
 - `path` has `relative-to`, not `rel-to`. `is-empty` is available; `contains` is not (`str contains` for strings, `in` for lists).
-- No command shells out to Coreutils — the real externals are `git`, `powershell`/`pwsh`, `netstat`, `taskkill` and `magick`, all resolved through `utilities/internal.nu`. `DEPENDENCIES.md` still lists Coreutils; treat `aux-deps-check` as stale until it is rewritten.
+- No command shells out to Coreutils — the real externals are `git`, `powershell`/`pwsh`, `netstat`, `taskkill` and `magick`, all resolved through `utilities/internal.nu`. `DEPENDENCIES.md` and `aux-deps-check` mirror those call sites.
 - Text interpolation only expands inside `$"..."` with parens: `$"x=(1 + 2)"`. `$"{name}"` is NOT interpolation — it stays literal and silently produces a broken glob. Single-quoted strings stay literal, including Windows backslashes; `'\'` is a one-character backslash.
 - `ls` does not expand a plain string into a glob: write `ls ($pattern | into glob)`. It errors when nothing matches, so wrap it in `do -i { ... } | default []`.
 - `ls` reports `size` as `filesize`, which will not compare against an `int` — convert with `| into int`.

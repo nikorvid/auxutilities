@@ -16,7 +16,7 @@ Everything here is plain Nushell plus two PowerShell backends (`scripts/win32.ps
 
 ## Dependencies
 
-Some utilities call external GNU-style tools from [Coreutils for Windows](DEPENDENCIES.md). Call those with `^` (for example `^ls`) so Nushell built-ins do not shadow them. Run `aux-deps-check` to see whether the dependency is available.
+No command calls Coreutils. The external tools are `git`, `powershell`/`pwsh`, `netstat`, `taskkill` and `magick`; the Windows ones are resolved by absolute path from `%SystemRoot%\System32`. Run `aux-deps-check` to see whether a tool is available. [DEPENDENCIES.md](DEPENDENCIES.md) has the per-command contract. See [docs/architecture.md](docs/architecture.md) for the module map and design conventions.
 
 ## Commands
 
@@ -69,7 +69,7 @@ Some utilities call external GNU-style tools from [Coreutils for Windows](DEPEND
 ## Authoring conventions
 
 - One `.nu` file per utility group under `utilities/`.
-- Public commands are `export def`, prefixed `aux-`, with a `#` doc comment; add an `# Example` block when the call is not obvious (12 commands still lack one).
+- Public commands are `export def`, prefixed `aux-`, with a `#` doc comment; add an `# Example` block when the call is not obvious (13 commands still lack one).
 - Register the module in `utilities/mod.nu` with `export use <name>.nu *`.
 - Add `tests/<name>_test.nu` using the helpers in `tests/_assert.nu` (`assert-equal`, `assert-true`, `assert-raises`, `assert-parse-fails`); this Nushell has no built-in `assert`. Module names with a hyphen become an underscore in the test filename (`dev-env.nu` → `dev_env_test.nu`).
 - Keep this index updated; `tests/invariants_test.nu` fails if a row, the command and its parameters disagree.

@@ -1,0 +1,73 @@
+# scripts/
+
+PowerShell 5.1 scripts. They fall into two groups:
+
+| Script | Group | Used by | Purpose |
+| --- | --- | --- | --- |
+| `win32.ps1` | Library backend | `utilities/win32.nu` | Screenshot, menu click, dialog list/accept, window list/focus/post, mouse click. |
+| `process.ps1` | Library backend | `utilities/process.nu` | Enumerate processes with command line and start time from `Win32_Process`. |
+| `make-fixtures.ps1` | Project tooling | Developers / CI | Regenerate the binary fixtures in `tests/fixtures/`. |
+| `check.ps1` | Project tooling | Developers before a push | Run the test suite and require a clean working tree. |
+
+The two **backends** are implementation details: Nushell commands invoke them,
+parse their JSON/`OK` output, and never expose the flags directly except through
+the documented `aux-*` commands. Do not call them by hand as a public API.
+The two **project tools** are for working on this repository and are never
+loaded by the library.
+
+All four must stay compatible with Windows PowerShell 5.1 (`powershell.exe`),
+which is what the Nushell wrappers invoke.
+
+## make-fixtures.ps1
+
+Regenerates every fixture the tests copy from:
+
+| File | Content |
+| --- | --- |
+| `pot.png` | 4×4 solid PNG, ARGB `255,40,90,160` |
+| `odd.png` | 3×2 solid PNG, same colour |
+| `hero.png` | 8×8 solid PNG, same colour |
+| `empty.png` | zero bytes |
+| `notpng.png` | ASCII `this is not a png` + LF |
+| `ihdronly.png` | 33-byte PNG signature + IHDR only (no IDAT/IEND) |
+| `Bad Name.PSD` | ASCII `not an asset` + LF (name tests publishing rules) |
+
+The PNGs are drawn with `System.Drawing` (GDI+) and encoded by its PNG
+encoder. Missing files are created; files whose bytes already match are left
+untouched, so the script is idempotent.
+
+```powershell
+# write only the files that differ (default: <repo>\tests\fixtures)
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\make-fixtures.ps1
+
+# compare without writing; exits 1 on any missing or changed fixture
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\make-fixtures.ps1 -Verify
+
+# regenerate somewhere else
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\make-fixtures.ps1 -Directory C:\tmp\fixtures
+```
+
+The current committed bytes were produced with GDI+ on this Windows build and
+`-Verify` reports all seven as identical. GDI+'s encoder is not guaranteed to be
+bit-identical across Windows/GDI+ versions: if a future regeneration changes
+the PNGs, check whether that is an encoder difference before accepting it.
+Text fixtures are written as UTF-8 without BOM with an explicit LF and do not
+depend on the encoder.
+
+## check.ps1
+
+The pre-push gate. From the repository root it:
+
+1. runs `nu tests\run-tests.nu` and reports a non-zero exit;
+2. runs `git status --porcelain` and lists every uncommitted path, including
+   untracked ones;
+3. exits `1` if either step fails and prints `pre-push check passed` only when
+   both pass.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\check.ps1
+```
+
+It is intentionally strict: run it after committing, immediately before
+`git push`. A new file that is not yet committed makes it fail by design.
+It never stages, commits, or pushes anything.

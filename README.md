@@ -18,7 +18,7 @@ A pack of 43 `aux-`-prefixed Nushell commands for the work agents repeat: file s
 | `scripts/` | PowerShell helpers used by the Win32 and process utilities. |
 | `DEPENDENCIES.md` | External tool dependencies, install steps, and Windows caveats. |
 | `SKILL.md` | Skill definition that makes this repo directly consumable by an agent. |
-| `docs/` | `agent-session.svg` (how the library is used) and `audit-2026-12.md` (15-agent review and backlog). |
+| `docs/` | `architecture.md` (module map, load path and design rules), `agent-session.svg` (how the library is used) and `audit-2026-12.md` (15-agent review and backlog). |
 | `tests/` | `run-tests.nu`, one `*_test.nu` per utility module, `fixtures/`, and `invariants_test.nu`. |
 | `examples/` | Small runnable usage examples. |
 

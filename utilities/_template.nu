@@ -4,27 +4,20 @@
 # file for the group (`search.nu`, `win32.nu`), keep the module comment at the
 # top, and leave private helpers unprefixed below the exported commands.
 #
+# The copyable files live in templates/ — do not duplicate them here:
+#   templates/module.nu    the full group-module starter (this file is the
+#                          trimmed version already in the live tree)
+#   templates/test.nu      the test skeleton
+#   templates/index-row.md the INDEX row shape and signature-cell rules
+#   templates/doc-section.md  the AGENTS.md section shape
+#   templates/README.md    which template for what, and the order of operations
+#
 # After copying:
 #   1. add `export use <group>.nu *` to utilities/mod.nu
-#   2. add tests/<group>_test.nu — a hyphen in the module name becomes an
-#      underscore (`dev-env.nu` -> `tests/dev_env_test.nu`)
-#   3. add one INDEX.md row per exported command, like the row below
+#   2. copy templates/test.nu to tests/<group>_test.nu — a hyphen in the module
+#      name becomes an underscore (`dev-env.nu` -> `tests/dev_env_test.nu`)
+#   3. add one INDEX.md row per exported command (see templates/index-row.md)
 #   4. run `nu tests/run-tests.nu` (or just your own test while iterating)
-#
-# INDEX row format — one per command, in the command table:
-#   | `aux-example` | `utilities/group.nu` | `[value: string = "hi", --loud]` | One line, no pipe. |
-#
-# The signature cell is the command's own `[...]` parameter list, backticked.
-# It must not contain a `|`: the table splits on pipes. Defaults are written
-# with `=`, switches as `--flag` with no type.
-#
-# Test skeleton — save as tests/group_test.nu:
-#   #!/usr/bin/env nu
-#
-#   use _assert.nu *
-#   use ../utilities/group.nu *
-#
-#   assert-equal (aux-example "x") "Hello, x!" "aux-example greets"
 #
 # Only `export def` is public; a private `def` stays inside the module.
 
