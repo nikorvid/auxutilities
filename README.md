@@ -17,6 +17,8 @@ A pack of 48 `aux-`-prefixed Nushell commands for the work agents repeat: file s
 | `INDEX.md` | Agent-facing command catalog. Skills should point here. |
 | `scripts/` | PowerShell backends (`win32`, `process`) plus repo tooling: `make-fixtures.ps1` and `check.ps1` (the pre-push gate: tests, examples, catalogue, syntax, names, samples, fixtures, clean tree); see `scripts/README.md`. |
 | `DEPENDENCIES.md` | External tool dependencies, install steps, and Windows caveats. |
+| `VERSION` | The library version the gate was last run against. |
+| `.github/workflows/check.yml` | Runs `scripts/check.ps1 -Tier headless` on `windows-latest`. |
 | `SKILL.md` | Skill definition that makes this repo directly consumable by an agent. |
 | [docs/](docs/README.md) | Docs index — architecture, the 2026-12 audit with its backlog, and the agent-session diagram. |
 | `examples/` | Runnable, self-contained usage examples, one script per command family; `examples/run-all.nu` runs them all; see `examples/README.md`. |
@@ -46,13 +48,15 @@ Or add the `use` line to your `config.nu` so the utilities load in every session
 
 Because commands are glob-imported into the global scope, every public command is prefixed `aux-` to avoid colliding with Nushell builtins or other libraries.
 
-## Run the tests
+## Verification
 
-```nu
-nu C:\workspace2\auxutilities\tests\run-tests.nu
-```
+Three layers, each catching what the one below cannot:
 
-Before a push, `scripts/check.ps1` runs the whole gate: the suite, `examples/run-all.nu`, `aux-catalog-check`, `aux-nu-check`, `aux-name-check`, `aux-doc-samples`, a fixture verify and a clean-tree check.
+1. **The suite** — `nu tests\run-tests.nu`, 20 files, per-file timeout, and a guard against a file that passes by running nothing.
+2. **The gate** — `scripts/check.ps1` runs the suite, `examples/run-all.nu`, `aux-catalog-check` (INDEX ↔ code), `aux-nu-check` (syntax), `aux-name-check` (no doc naming a command that no longer exists), `aux-doc-samples` (every runnable doc sample actually runs), a fixture verify and a clean-tree check. `-Json` for machines, `-Tier headless` for a runner with no desktop.
+3. **CI** — `.github/workflows/check.yml` runs the gate on `windows-latest` with `-Tier headless`, so the green means "green from a clean checkout", not "green on this machine".
+
+The version is in `VERSION`; the gate is the thing to trust, and `pre-push check passed` is the only signal worth quoting.
 
 ## Add a utility
 

@@ -1,0 +1,41 @@
+name: check
+
+# The pre-push gate, run on a bare Windows runner. Everything the gate checks is
+# deterministic by design: fixtures are self-owned, ports are bound by the test,
+# and desktop input is opt-in, so `-Tier headless` clears AUX_UI_TESTS and the UI
+# assertions skip rather than driving a desktop that is not there.
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  gate:
+    name: pre-push gate
+    runs-on: windows-latest
+    timeout-minutes: 25
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Nushell
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $release = Invoke-RestMethod 'https://api.github.com/repos/nushell/nushell/releases/latest'
+          $asset = $release.assets |
+            Where-Object { $_.name -like '*x86_64-pc-windows-msvc.zip' } |
+            Select-Object -First 1
+          if (-not $asset) { throw "no windows msvc asset in $($release.tag_name)" }
+          $zip = Join-Path $env:RUNNER_TEMP 'nu.zip'
+          Invoke-WebRequest $asset.browser_download_url -OutFile $zip
+          Expand-Archive $zip -DestinationPath (Join-Path $env:RUNNER_TEMP 'nu') -Force
+          $exe = Get-ChildItem $env:RUNNER_TEMP\nu -Recurse -Filter nu.exe | Select-Object -First 1
+          if (-not $exe) { throw 'nu.exe not found in the release archive' }
+          $exe.Directory.FullName | Out-File -FilePath $env:GITHUB_PATH -Append
+          & $exe.FullName --version
+
+      - name: Pre-push gate
+        shell: powershell
+        run: ./scripts/check.ps1 -Json -Tier headless

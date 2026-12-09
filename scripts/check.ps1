@@ -57,11 +57,24 @@ param(
     [switch]$SkipChecks,
     [switch]$SkipFixtures,
     [switch]$AllowDirty,
-    [switch]$Json
+    [switch]$Json,
+
+    # 'local' (default) is this machine, where a desktop session exists and the
+    # opt-in UI tests may run. 'headless' is a CI runner: desktop input is forced
+    # off, so the UI assertions skip instead of clicking something that is not
+    # there.
+    [ValidateSet('local', 'headless')]
+    [string]$Tier = 'local'
 )
 
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+
+# A leaked AUX_UI_TESTS in the environment would make the gate drive the real
+# desktop on a runner. Clear it rather than trust the ambient value.
+if ($Tier -eq 'headless') {
+    Remove-Item Env:AUX_UI_TESTS -ErrorAction SilentlyContinue
+}
 
 $repoRoot = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 $nu = Get-Command nu -ErrorAction SilentlyContinue
@@ -572,7 +585,7 @@ if ($Json) {
                 ms     = $_.Ms
             }
         })
-    Write-Output ([pscustomobject]@{ sections = $sections; ok = (-not $failed) } | ConvertTo-Json -Depth 5)
+    Write-Output ([pscustomobject]@{ sections = $sections; ok = (-not $failed); tier = $Tier } | ConvertTo-Json -Depth 5)
 }
 else {
     Say ''
