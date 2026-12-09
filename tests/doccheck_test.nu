@@ -5,6 +5,7 @@
 
 use _assert.nu *
 use ../utilities/doccheck.nu *
+use ../utilities/internal.nu [fence-language]
 
 let dir = ($env.TEMP | path join $"auxutilities-doccheck-($nu.pid)-(random int)")
 mkdir $dir
@@ -160,9 +161,45 @@ let failure = (try {
         assert-raises { aux-doc-samples [$dir] } --match 'not a file' "a directory raises rather than reading nothing"
         assert-raises { aux-doc-samples [] } --match 'must not be empty' "an empty file list raises"
 
+        # --- a machine-absolute `use` in a doc is not portable -------------
+        # `use` resolves at parse time, so a sample naming C:\workspace2\... can
+        # only pass on the machine that has that directory. It passed locally
+        # for months and failed on the first runner. `# skip-check` is the only
+        # honest way to keep such a block.
+        let repo = ($env.FILE_PWD | path dirname)
+        let doc_files = (
+            (glob ($repo | path join '*.md' | str replace --all '\' '/'))
+            ++ (glob ($repo | path join 'docs/*.md' | str replace --all '\' '/'))
+            ++ (glob ($repo | path join 'snippets/*.md' | str replace --all '\' '/'))
+        )
+        mut absolute_use = []
+        for file in $doc_files {
+            mut in_block = false
+            mut block_no = 0
+            mut block_lines = []
+            for line in (open --raw $file | lines) {
+                if (fence-language $line) != null {
+                    $in_block = true
+                    $block_no += 1
+                    $block_lines = []
+                    continue
+                }
+                if $in_block and (($line | str trim) | str starts-with '```') {
+                    let has_absolute = ($block_lines | any { |l| $l =~ '^\s*use\s+.*[A-Za-z]:[\\/]' })
+                    let gated = ($block_lines | any { |l| $l =~ '#\s*skip-check' })
+                    if $has_absolute and not $gated {
+                        $absolute_use = ($absolute_use ++ [$"($file | path relative-to $repo) block ($block_no)"])
+                    }
+                    $in_block = false
+                    continue
+                }
+                if $in_block { $block_lines = ($block_lines ++ [$line]) }
+            }
+        }
+        assert-equal $absolute_use [] "no doc sample loads a module by absolute path unless skip-checked"
+
         # --- the repository's own SKILL.md runs clean ----------------------
 
-        let repo = ($env.FILE_PWD | path dirname)
         let skill = (aux-doc-samples [($repo | path join 'SKILL.md')] --fail)
         assert-true ($skill.checked >= 1) "SKILL.md has at least one executed block"
         assert-equal ($skill.results | where status == 'fail' | length) 0 "SKILL.md has no failing block"

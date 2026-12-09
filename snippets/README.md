@@ -19,10 +19,10 @@ Run any of them as-is:
 nu snippets/find-things.nu
 ```
 
-Copy a single snippet into a REPL after:
+Copy a single snippet into a REPL after, from the repository root:
 
 ```nu
-use C:\workspace2\auxutilities\mod.nu *
+use ./mod.nu *
 ```
 
 Nothing here sends desktop input or stops a process except as a `--dry-run`.

@@ -4,9 +4,13 @@ Agent-facing catalog. This is the source of truth for what is available and how 
 
 ## Load
 
+From the repository root:
+
 ```nu
-use 'C:\workspace2\auxutilities\mod.nu' *
+use ./mod.nu *
 ```
+
+From any other directory, use the absolute path to `mod.nu` in your clone.
 
 All commands use the `aux-` prefix so a glob import does not shadow Nushell builtins.
 
