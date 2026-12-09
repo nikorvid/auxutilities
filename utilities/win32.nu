@@ -43,8 +43,17 @@ export def aux-window-screenshot [hwnd: int, path: string] {
 # Item text is matched exactly after stripping `&` mnemonics and a trailing
 # ellipsis; an ambiguous or missing item raises with the available labels,
 # instead of firing the first substring match.
-export def aux-menu-click [hwnd: int, item: string] {
-  run-win32 ['-Action' 'MenuClick' '-Hwnd' $hwnd] --extra-env { AUX_ITEM: $item }
+#
+# Returns `{action, target, planned, sent}` where `target` is
+# `{hwnd, pid, title, class}` and `planned` is `{path, item_id, text}`.
+# `--dry-run` resolves the label and returns `sent: false` without posting.
+#
+# # Example
+# > aux-menu-click 12345 'File>Open' --dry-run
+export def aux-menu-click [hwnd: int, item: string, --dry-run] {
+  let psargs = ['-Action' 'MenuClick' '-Hwnd' $hwnd]
+  let psargs = (if $dry_run { $psargs | append '-DryRun' } else { $psargs })
+  run-win32 $psargs --extra-env { AUX_ITEM: $item } | from json
 }
 
 # List top-level windows as {hwnd, pid, title, class, visible} records.
@@ -74,10 +83,23 @@ export def aux-window-focus [hwnd: int] {
 # This can close a window or press a button in any app, so resolve the hwnd
 # with aux-window-list first.
 #
+# Returns `{action, target, planned, sent}` where `target` is
+# `{hwnd, pid, title, class}` and `planned` is `{msg, w, l}`. `--dry-run`
+# validates the hwnd, resolves the target and returns `sent: false` without
+# posting.
+#
 # # Example
 # > aux-window-post 12345 0x111 1 0
-export def aux-window-post [hwnd: int, msg: int, w: int = 0, l: int = 0] {
-  run-win32 ['-Action' 'Post' '-Hwnd' $hwnd '-Msg' $msg '-W' $w '-L' $l]
+export def aux-window-post [
+  hwnd: int
+  msg: int
+  w: int = 0
+  l: int = 0
+  --dry-run  # resolve the target and return the plan without posting
+] {
+  let psargs = ['-Action' 'Post' '-Hwnd' $hwnd '-Msg' $msg '-W' $w '-L' $l]
+  let psargs = (if $dry_run { $psargs | append '-DryRun' } else { $psargs })
+  run-win32 $psargs | from json
 }
 
 # Move the cursor and click a mouse button (left, right or middle).
@@ -85,10 +107,22 @@ export def aux-window-post [hwnd: int, msg: int, w: int = 0, l: int = 0] {
 # Operates on the real desktop. Coordinates are logical (96-dpi) screen pixels
 # and may be negative for a monitor left of or above the primary one.
 #
+# Returns `{action, target, planned, sent}` where `target` is the window under
+# the point, `{hwnd, pid, title, class}`, and `planned` is `{x, y, button}`.
+# `--dry-run` resolves that window and returns `sent: false` without moving the
+# cursor.
+#
 # # Example
-# > aux-mouse-click 640 360 right
-export def aux-mouse-click [x: int, y: int, button: string = "left"] {
-  run-win32 ['-Action' 'MouseClick' '-X' $x '-Y' $y '-Button' $button]
+# > aux-mouse-click 640 360 right --dry-run
+export def aux-mouse-click [
+  x: int
+  y: int
+  button: string = "left"
+  --dry-run  # resolve the window under the point and return the plan
+] {
+  let psargs = ['-Action' 'MouseClick' '-X' $x '-Y' $y '-Button' $button]
+  let psargs = (if $dry_run { $psargs | append '-DryRun' } else { $psargs })
+  run-win32 $psargs | from json
 }
 
 # List visible #32770 modal dialogs owned by a process.
@@ -97,6 +131,16 @@ export def aux-dialog-list [process_id: int] {
 }
 
 # Accept the first visible modal dialog of a process (WM_COMMAND id 1).
-export def aux-dialog-accept [process_id: int] {
-  run-win32 ['-Action' 'AcceptDialog' '-ProcessId' $process_id]
+#
+# Returns `{action, target, planned, sent}` where `target` is
+# `{pid, hwnd, title}` and `planned` is `{button_id}`. `--dry-run` resolves the
+# dialog and returns `sent: false`; it still raises `no dialog found` when the
+# process has none.
+#
+# # Example
+# > aux-dialog-accept 1234 --dry-run
+export def aux-dialog-accept [process_id: int, --dry-run] {
+  let psargs = ['-Action' 'AcceptDialog' '-ProcessId' $process_id]
+  let psargs = (if $dry_run { $psargs | append '-DryRun' } else { $psargs })
+  run-win32 $psargs | from json
 }

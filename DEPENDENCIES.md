@@ -1,51 +1,57 @@
 # Dependencies
 
-> **Stale.** No command currently shells out to Coreutils. The real externals are
-> `git`, `powershell`/`pwsh`, `netstat`, `taskkill` and `magick` (ImageMagick); the Windows ones resolve to
-> `%SystemRoot%\System32` and raise when
-> missing. `aux-deps-check` still checks Coreutils and reports `ready: false`
-> incorrectly — see `docs/audit-2026-12.md`, backlog item 1. The section below is
-> kept until that rewrite lands.
+auxutilities is plain Nushell plus two PowerShell backends. There is no compiled component, no FFI boundary, and no Coreutils dependency. `aux-deps-check` reports which of the tools below resolve on the current host.
 
-## Coreutils for Windows
+## Tools
 
-Source: https://github.com/microsoft/coreutils
+| Tool | Used by | Core | If absent |
+| --- | --- | --- | --- |
+| `git` | `aux-git-root`, `aux-git-branch`, `aux-git-changed`, `aux-git-log` | yes | those four raise; everything else works |
+| `powershell` / `pwsh` | `aux-process-find --cmdline`, `aux-window-screenshot`, `aux-menu-click`, `aux-window-list`, `aux-window-focus`, `aux-window-post`, `aux-mouse-click`, `aux-dialog-list`, `aux-dialog-accept` | on Windows | those raise; `aux-process-find` without `--cmdline` still works through the native `ps` table |
+| `netstat.exe` | `aux-port-check`, `aux-wait-for-port` | on Windows | both raise instead of reporting the port free |
+| `taskkill.exe` | `aux-process-stop-name`, `aux-process-stop-tree` (not `--dry-run`) | on Windows | the kill raises; the plan-only paths still work |
+| `magick` (ImageMagick) | `aux-shot-diff` | no | `aux-shot-diff` raises with an install hint; `aux-shot-accept` does not need it |
 
-A Microsoft-maintained build of [uutils/coreutils](https://github.com/uutils/coreutils), [findutils](https://github.com/uutils/findutils), and [grep](https://github.com/uutils/grep), packaged as a single multi-call binary for Windows. It supplies GNU-style commands and pipelines natively so scripts carry over from Linux, macOS, WSL, and containers. The project is currently in preview.
+"Core" means required for the library to promise its behaviour on that OS. ImageMagick is optional: only one command needs it, and it fails with a hint when it is missing.
 
-Install:
+## How a tool is resolved
+
+- `git` and `magick` come from `PATH` (Nushell's `which`, ignoring built-ins).
+- PowerShell is `%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe` when present, otherwise `pwsh` from `PATH`. The absolute path is tried first so a `powershell.exe` planted in the working directory cannot be executed instead.
+- `netstat.exe` and `taskkill.exe` are resolved from `%SystemRoot%\System32`, not from `PATH`.
+
+Resolution lives in `utilities/internal.nu` (`ps-exe`, `win-exe`); a command that needs a missing tool raises with the path it tried.
+
+## `aux-deps-check`
+
+Returns one record:
+
+```nu
+{
+  ready: bool          # every core tool for this OS resolved
+  tools: [{name, found, path, used_by, core}]  # one row per tool, always
+  missing: [string]    # absent core tools; empty exactly when ready is true
+  install_hints: {}    # hints for the absent tools that have one
+}
+```
+
+An absent tool is a row with `found: false` and a null `path`, never an error. `core` is set from the current OS, so on macOS or Linux the Windows-only tools are non-core and their absence does not make `ready` false. Only `git` is core there; the port, process-stop and Win32 commands are unavailable.
+
+## Install
 
 ```powershell
-winget install Microsoft.Coreutils
+winget install Git.Git
+winget install ImageMagick.ImageMagick.Q16-HDRI
+winget install Microsoft.PowerShell   # only needed where powershell.exe is absent
 ```
 
-Or download a build from the [releases page](https://github.com/microsoft/coreutils/releases/latest). Manage installed utilities with `coreutils-manager --help` (for example, `coreutils-manager disable <utility name>`). PowerShell 7.4+ is required by the installer; 7.6+ is recommended for `~` support.
+`netstat.exe`, `taskkill.exe` and Windows PowerShell ship with Windows; nothing needs installing for them. Use the platform's own package manager for the first three elsewhere.
 
-Check availability from this library:
+Do not install Coreutils for Windows: no command calls it. Earlier revisions of this page described it; that dependency never existed in the code.
 
-```nu
-use 'C:\workspace2\auxutilities\mod.nu' *
-aux-deps-check
-```
+## Notes
 
-### Calling these tools from Nushell
-
-Nushell has built-ins with the same names (`ls`, `cat`, `find`, `sort`, `date`, `echo`, ...). To guarantee the external Coreutils version runs, prefix the command with `^`:
-
-```nu
-^ls -la
-^grep -n "pattern" file.txt
-```
-
-Do not rely on bare command names in utilities that need GNU behavior — the built-in will win. Similarly, avoid PowerShell aliases for these tools when binary-stream compatibility matters (`xargs`, `find`, ...).
-
-### Windows caveats to account for
-
-- **CRLF line endings** — byte-oriented behavior can observe a stray `\r` (for example `uniq` on the last line of a file without a trailing newline).
-- **No `/dev/null`** — use `NUL`.
-- **No POSIX signals** — only `Ctrl+C` works; `kill` and `timeout` are not shipped.
-- **Path separators** — both `/` and `\` are accepted, but some utilities emit `\`-separated paths, which affects downstream piping.
-- **Permissions / symlinks** — Windows uses ACLs rather than POSIX bits, so `find -perm` may differ; creating symlinks requires Developer Mode or elevation.
-- **Intentionally dropped** — POSIX-only commands such as `chmod`, `chown`, `id`, `uname`, `dd`, `tty`, `who` are not shipped.
-
-Refer to the upstream README for the full conflict table and notes.
+- Nushell built-ins (`ls`, `cat`, `find`, `sort`, ...) are what the library uses. Prefix with `^` only for the tools above.
+- CRLF: `aux-grep`, `aux-file-excerpt`, `aux-text-lines` and the log parsers split LF, CRLF and lone CR themselves. Byte-oriented external tools may still see a stray `\r`.
+- Windows has no `/dev/null`; use `NUL` in shell pipelines. ImageMagick's `null:` is a program argument, not a path, so it is unaffected.
+- There are no POSIX signals on Windows; only Ctrl+C works.

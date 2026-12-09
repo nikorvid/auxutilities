@@ -89,6 +89,31 @@ let anchored = (aux-file-excerpt $txt --pattern 'bet' --context 0)
 assert-equal ($anchored | length) 1 "zero context is one line"
 assert-equal ($anchored.0.line) 3 "pattern anchor resolves to its line"
 
+# --- excerpts stream instead of loading the file ---
+
+let long = ($dir | path join 'long.txt')
+((1..20000 | each { |i| $"line ($i)" }) | str join (char nl)) | save --raw --force $long
+let mid = (aux-file-excerpt $long --line 15000 --context 1)
+assert-equal ($mid | length) 3 "context widens both ways deep in a long file"
+assert-equal $mid.1.line 15000 "line numbers survive a long skip"
+assert-equal $mid.1.text 'line 15000' "text of a deep window"
+assert-equal (aux-file-excerpt $long --line 1 --context 0 | get 0.text) 'line 1' "the first line is still line 1"
+
+let deep = (aux-file-excerpt $long --pattern '^line 19999$' --context 0)
+assert-equal $deep.0.line 19999 "a pattern anchors deep in a long file"
+
+let crlf = ($dir | path join 'crlf.txt')
+(['one' 'two' 'three'] | str join ((char cr) + (char nl))) | save --raw --force $crlf
+assert-equal (aux-file-excerpt $crlf --line 2 --context 0) [{line: 2, text: 'two'}] "a CRLF line keeps no CR"
+assert-equal (aux-file-excerpt $crlf --pattern '^three$' --context 0 | get 0.line) 3 "CRLF patterns anchor"
+
+let bom_ex = (aux-file-excerpt $bom --line 1 --context 0)
+assert-equal $bom_ex.0.text 'alpha bom' "an excerpt strips a UTF-8 BOM"
+assert-equal (aux-file-excerpt $bom --pattern '^alpha' --context 0 | get 0.line) 1 "a BOM does not stop an anchored pattern"
+
+assert-raises { aux-file-excerpt $big --line 1 --max-kb 1 } --match 'over --max-kb' "--max-kb refuses a file above the cap"
+assert-equal (aux-file-excerpt $big --line 1 --max-kb 0 | length) 1 "--max-kb 0 lifts the cap"
+
 # --- failures ---
 
 assert-equal (try { aux-grep 'x' ($dir | path join 'nope') ; 'no-error' } catch { 'raised' }) 'raised' "missing path raises"

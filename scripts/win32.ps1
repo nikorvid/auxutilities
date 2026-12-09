@@ -13,7 +13,9 @@ param(
     [int]$X = 0,
     [int]$Y = 0,
     [string]$Button = 'left',
-    [switch]$All
+    [switch]$All,
+    # Resolve the target and return the plan without sending anything.
+    [switch]$DryRun
 )
 
 # A non-terminating error (a failed Bitmap.Save, for instance) must become a
@@ -64,6 +66,9 @@ public static class AuWin32
 {
     [StructLayout(LayoutKind.Sequential)]
     public struct RECT { public int Left; public int Top; public int Right; public int Bottom; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct POINT { public int X; public int Y; }
 
     [DllImport("dwmapi.dll")]
     public static extern int DwmGetWindowAttribute(IntPtr hwnd, int attr, out RECT rect, int size);
@@ -126,6 +131,15 @@ public static class AuWin32
 
     [DllImport("user32.dll")]
     public static extern bool SetCursorPos(int x, int y);
+
+    [DllImport("user32.dll")]
+    public static extern IntPtr WindowFromPoint(POINT point);
+
+    [DllImport("user32.dll")]
+    public static extern IntPtr GetAncestor(IntPtr h, uint flags);
+
+    [DllImport("user32.dll")]
+    public static extern IntPtr GetDesktopWindow();
 
     [DllImport("user32.dll")]
     public static extern void mouse_event(uint flags, uint dx, uint dy, uint data, UIntPtr extra);
@@ -226,6 +240,47 @@ function Find-MenuIndex([IntPtr]$menu, [string]$want) {
     throw "menu item '$want' not found (available: $($seen -join ', '))"
 }
 
+# The window fields every plan record carries.
+function Get-WindowInfo([IntPtr]$h) {
+    [uint32]$owner = 0
+    [void][AuWin32]::GetWindowThreadProcessId($h, [ref]$owner)
+    $title = New-Object System.Text.StringBuilder 512
+    [void][AuWin32]::GetWindowText($h, $title, $title.Capacity)
+    $cls = New-Object System.Text.StringBuilder 256
+    [void][AuWin32]::GetClassName($h, $cls, $cls.Capacity)
+    [ordered]@{
+        hwnd  = [int64]$h
+        pid   = [int]$owner
+        title = $title.ToString()
+        class = $cls.ToString()
+    }
+}
+
+# The window under a screen point, or the desktop when the point is on bare
+# wallpaper. GA_ROOT (2) lifts a child control to its top-level window.
+function Get-PointWindow([int]$x, [int]$y) {
+    $point = New-Object AuWin32+POINT
+    $point.X = $x
+    $point.Y = $y
+    $under = [AuWin32]::WindowFromPoint($point)
+    if ($under -eq [IntPtr]::Zero) { $under = [AuWin32]::GetDesktopWindow() }
+    $root = [AuWin32]::GetAncestor($under, 2)
+    if ($root -ne [IntPtr]::Zero) { $under = $root }
+    $under
+}
+
+# One record shape for every desktop-driving action:
+# {action, target, planned, sent} — `sent: false` means nothing was delivered.
+function Write-Plan([string]$action, $target, $planned, [bool]$sent) {
+    $record = [ordered]@{
+        action  = $action
+        target  = $target
+        planned = $planned
+        sent    = $sent
+    }
+    Write-Output (ConvertTo-AsciiJson (ConvertTo-Json -InputObject $record -Compress -Depth 6))
+}
+
 switch ($Action) {
     'Screenshot' {
         $h = As-Hwnd $Hwnd
@@ -289,10 +344,14 @@ switch ($Action) {
         if ($itemId -eq -1 -or $itemId -eq 4294967295) {
             throw "menu item '$leaf' opens a submenu and cannot be clicked"
         }
+
+        $target = Get-WindowInfo $h
+        $planned = [ordered]@{ path = $Item; item_id = [int64]$itemId; text = $leaf }
+        if ($DryRun) { Write-Plan 'menu-click' $target $planned $false; break }
         if (-not [AuWin32]::PostMessage($h, 0x111, [IntPtr]$itemId, [IntPtr]::Zero)) {
             throw "PostMessage rejected for '$leaf'"
         }
-        Write-Output 'OK'
+        Write-Plan 'menu-click' $target $planned $true
     }
     'Dialogs' {
         $dialogs = @(Get-Dialogs $ProcessId)
@@ -302,12 +361,17 @@ switch ($Action) {
     'AcceptDialog' {
         $dialogs = @(Get-Dialogs $ProcessId)
         if ($dialogs.Count -eq 0) { throw 'no dialog found' }
-        $target = [IntPtr][int64]$dialogs[0].hwnd
-        if (-not [AuWin32]::IsWindow($target)) { throw 'dialog disappeared before it could be accepted' }
-        if (-not [AuWin32]::PostMessage($target, 0x111, [IntPtr]1, [IntPtr]::Zero)) {
+        $target = [ordered]@{ pid = $ProcessId; hwnd = [int64]$dialogs[0].hwnd; title = $dialogs[0].title }
+        if (-not [AuWin32]::IsWindow([IntPtr][int64]$dialogs[0].hwnd)) {
+            throw 'dialog disappeared before it could be accepted'
+        }
+
+        $planned = [ordered]@{ button_id = 1 }
+        if ($DryRun) { Write-Plan 'dialog-accept' $target $planned $false; break }
+        if (-not [AuWin32]::PostMessage([IntPtr][int64]$dialogs[0].hwnd, 0x111, [IntPtr]1, [IntPtr]::Zero)) {
             throw 'PostMessage rejected for the dialog'
         }
-        Write-Output 'OK'
+        Write-Plan 'dialog-accept' $target $planned $true
     }
     'Windows' {
         $windows = @(Get-Windows -ownerPid $ProcessId -wantAll $All.IsPresent)
@@ -341,9 +405,14 @@ switch ($Action) {
     'Post' {
         $h = As-Hwnd $Hwnd
         if (-not [AuWin32]::IsWindow($h)) { throw "no such window: $Hwnd" }
-        $ok = [AuWin32]::PostMessage($h, [uint32]$Msg, [IntPtr]$W, [IntPtr]$L)
-        if (-not $ok) { throw "PostMessage failed for msg $Msg" }
-        Write-Output 'OK'
+
+        $target = Get-WindowInfo $h
+        $planned = [ordered]@{ msg = [int64]$Msg; w = [int64]$W; l = [int64]$L }
+        if ($DryRun) { Write-Plan 'window-post' $target $planned $false; break }
+        if (-not [AuWin32]::PostMessage($h, [uint32]$Msg, [IntPtr]$W, [IntPtr]$L)) {
+            throw "PostMessage failed for msg $Msg"
+        }
+        Write-Plan 'window-post' $target $planned $true
     }
     'MouseClick' {
         $down = 0; $up = 0
@@ -353,11 +422,16 @@ switch ($Action) {
             'middle' { $down = 0x0020; $up = 0x0040 }
             default { throw "unknown button: $Button (use left, right or middle)" }
         }
+
+        $target = Get-WindowInfo (Get-PointWindow $X $Y)
+        $planned = [ordered]@{ x = $X; y = $Y; button = $Button.ToLower() }
+        if ($DryRun) { Write-Plan 'mouse-click' $target $planned $false; break }
+
         # Negative coordinates are valid: a monitor can sit left of or above
         # the primary one.
         if (-not [AuWin32]::SetCursorPos($X, $Y)) { throw "SetCursorPos failed: $X,$Y" }
         [AuWin32]::mouse_event($down, 0, 0, 0, [UIntPtr]::Zero)
         [AuWin32]::mouse_event($up, 0, 0, 0, [UIntPtr]::Zero)
-        Write-Output 'OK'
+        Write-Plan 'mouse-click' $target $planned $true
     }
 }

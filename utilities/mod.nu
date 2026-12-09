@@ -3,6 +3,7 @@
 
 export use asset.nu *
 export use catalog.nu *
+export use catalog-check.nu *
 export use deps.nu *
 export use dev-env.nu *
 export use git.nu *

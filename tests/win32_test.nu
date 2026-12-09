@@ -36,13 +36,45 @@ assert-raises { aux-mouse-click 1 1 banana } --match 'unknown button'
 assert-raises { aux-menu-click 1 'File>Open' } --match 'no such window'
 assert-raises { aux-dialog-accept 999999 } --match 'no dialog found'
 
+# --- dry runs validate the target and send nothing ---
+
+assert-raises { aux-window-post 1 0 --dry-run } --match 'no such window'
+assert-raises { aux-menu-click 1 'File>Open' --dry-run } --match 'no such window'
+assert-raises { aux-dialog-accept 999999 --dry-run } --match 'no dialog found'
+assert-raises { aux-mouse-click 1 1 banana --dry-run } --match 'unknown button'
+
+if not ($windows | is-empty) {
+    let hwnd = ($windows | first | get hwnd)
+
+    let plan = (aux-window-post $hwnd 0 --dry-run)
+    for key in [action target planned sent] {
+        assert-true ($key in ($plan | columns)) $"plan has ($key)"
+    }
+    for key in [hwnd pid title class] {
+        assert-true ($key in ($plan.target | columns)) $"plan target has ($key)"
+    }
+    assert-equal $plan.action 'window-post' "post plan action"
+    assert-equal $plan.sent false "post dry run must not send"
+    assert-equal $plan.target.hwnd $hwnd "post plan resolves the hwnd"
+    assert-equal $plan.planned.msg 0 "post plan message id"
+
+    let click = (aux-mouse-click 1 1 --dry-run)
+    assert-equal $click.action 'mouse-click' "click plan action"
+    assert-equal $click.sent false "click dry run must not send"
+    assert-equal $click.planned.x 1 "click plan x"
+    assert-equal $click.planned.button 'left' "click plan button"
+    assert-true (($click.target | columns) | is-not-empty) "click plan resolves a target"
+}
+
 # --- opt-in desktop tests ---
 
 if $ui and not ($windows | is-empty) {
     let hwnd = ($windows | first | get hwnd)
 
     # WM_NULL is a no-op message; it proves delivery without changing anything.
-    assert-equal (aux-window-post $hwnd 0) "OK" "post WM_NULL to a live window"
+    let post = (aux-window-post $hwnd 0)
+    assert-equal $post.action 'window-post' "post action"
+    assert-equal $post.sent true "post WM_NULL to a live window"
 
     let shot = ($env.TEMP | path join 'auxutilities-win32-test.png')
     assert-equal (aux-window-screenshot $hwnd $shot) "OK" "screenshot a live window"
