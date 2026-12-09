@@ -3,7 +3,10 @@
 # Demonstrates log parsing for both grammars: aux-log-parse (engine, d, auto)
 # and aux-log-errors, over fixture logs written to temp.
 # README: 04-log.nu — parse engine and DMD logs, with file/line/column and errors only.
-use ../mod.nu *
+# Parse-time form of `$env.FILE_PWD`, so the example runs from any directory.
+const here = (path self | path dirname)
+const repo = ($here | path dirname)
+use ($repo | path join 'mod.nu') *
 
 let root = ($env.TEMP | path join $"aux-example-log-(random uuid)" | path expand)
 mkdir $root

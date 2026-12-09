@@ -5,7 +5,7 @@
 # for what they do. Keep this module comment at the top and private helpers
 # unprefixed.
 #
-# After copying, follow templates/README.md in order:
+# After copying, follow templates/WALKTHROUGH.md in order:
 #   module -> register in utilities/mod.nu -> INDEX row -> test -> run tests
 #
 # Group: human-readable byte sizes.

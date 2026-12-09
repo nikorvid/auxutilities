@@ -3,7 +3,10 @@
 # Demonstrates text and file transforms: aux-text-squeeze, aux-text-lines,
 # aux-file-backup and aux-file-normalize, on files created in temp.
 # README: 07-text.nu — squeeze, list, back up and normalise line endings safely.
-use ../mod.nu *
+# Parse-time form of `$env.FILE_PWD`, so the example runs from any directory.
+const here = (path self | path dirname)
+const repo = ($here | path dirname)
+use ($repo | path join 'mod.nu') *
 
 let root = ($env.TEMP | path join $"aux-example-text-(random uuid)" | path expand)
 mkdir $root

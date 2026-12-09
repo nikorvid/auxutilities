@@ -8,6 +8,8 @@ use 'C:\workspace2\auxutilities\mod.nu' *
 
 All public commands are `aux-` prefixed so a glob import cannot shadow Nushell builtins. `INDEX.md` is the command catalog — check it before assuming a utility exists. When you know the task but not the command, start with `snippets/README.md` (task → command recipes) or `examples/` (runnable scripts); `docs/README.md` maps the documentation.
 
+Other entry points: `examples/run-all.nu` runs every example; `templates/WALKTHROUGH.md` walks through adding a command end to end; `scripts/check.ps1` runs the suite and requires a clean tree; `tests/run-tests.nu` is the suite on its own (see Verification below).
+
 ## Discovering the environment
 
 - `aux-project-root [marker] [path]` walks up from `path` (default `$env.PWD`) to a marker (`.git`, `Cargo.toml`, `INDEX.md`, ...) and returns null when it never finds one; use it instead of hardcoding `C:\workspace2\...` in scripts.
@@ -48,7 +50,7 @@ All public commands are `aux-` prefixed so a glob import cannot shadow Nushell b
 - `ls` reports `size` as `filesize`, which will not compare against an `int` — convert with `| into int`.
 - **`cp` returns quietly when the destination refuses the write** — a read-only or locked target leaves the old file untouched and the pipeline continues, so a command that trusts `cp` reports success for work it never did. Use `internal.nu`'s `copy-verified` (stage → move aside → swap → check byte count) in anything that writes, or verify the result yourself.
 - Run one-liners as `nu -c '...'` with SINGLE outer quotes so PowerShell does not expand `$`.
-- A `bool = false` parameter is **positional**, not a flag: `aux-x path true`. Declare a real switch as `--all` with no type annotation — `--all: bool` is a parse error ("Type annotations are not allowed for boolean switches").
+- A `bool = false` parameter is **positional**, not a flag: `[path: string, all: bool = false]` is called as `cmd path true`, not `cmd path --all`. Declare a real switch as `--all` with no type annotation — `--all: bool` is a parse error ("Type annotations are not allowed for boolean switches").
 - Do not assert `describe | str starts-with 'list'`: a non-empty list of records describes as `table<...>` and an empty one as `list<any>`. Match `^(list|table)` or check `columns` instead.
 - A rest parameter `[...args: string]` rejects `-Flag` style calls ("doesn't have flag -A"). Take `[args: list<any>]` positionally and spread it into the external command with `...$args`.
 - An interpolated string cannot begin with `(`: `$"(?i)($name)"` is parsed as a subexpression call and fails with "Command `?i` not found". Concatenate instead — `('(?i)' + $name)`.

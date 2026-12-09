@@ -4,7 +4,7 @@ The command catalog (`INDEX.md`) answers "what exists". These files answer
 "which command do I reach for when I know the task", with several short,
 runnable snippets per task family.
 
-Each file:
+Each `.nu` file:
 
 - starts with `#!/usr/bin/env nu` and `use ../mod.nu *`, so it runs from any
   directory;
@@ -44,6 +44,15 @@ Every `aux-` name used in these files is checked against the catalogue — see
 | What is missing here, which capability can work | [`diagnostics.nu`](diagnostics.nu) | `aux-deps-check`, `aux-tool-check`, `aux-semver-compare`, `aux-rust-path`, `aux-with-rust-env`, `aux-with-path`, `aux-find-command` |
 | Read INDEX.md as data, search it by intent, verify it | [`catalogue.nu`](catalogue.nu) | `aux-catalog`, `aux-catalog-check`, `aux-find-command` |
 | Can this machine do X today? One row per capability | [`readiness.nu`](readiness.nu) | `aux-deps-check`, `aux-semver-compare` |
+| Holding an error? Match the message, get the one-line fix | [`troubleshooting.md`](troubleshooting.md) | every module (error text) |
+
+## Troubleshooting by message
+
+[`troubleshooting.md`](troubleshooting.md) is the only Markdown recipe: it is
+keyed on the exact error strings the library raises, not on a task. Start there
+when you already have a failure — `backup already exists:` goes to
+`edit-safely.nu`, `no such window:` to `windows-observe.nu`, and so on. Each
+entry quotes the fragment verbatim from `utilities/` so it is greppable.
 
 ## Cross-reference
 

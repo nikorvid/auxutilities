@@ -3,7 +3,10 @@
 # Demonstrates file search and command discovery: aux-grep, aux-grep-count,
 # aux-file-excerpt, aux-catalog, aux-find-command and aux-catalog-check.
 # README: 01-search.nu — grep a fixture tree, pull edit anchors, and discover commands.
-use ../mod.nu *
+# Parse-time form of `$env.FILE_PWD`, so the example runs from any directory.
+const here = (path self | path dirname)
+const repo = ($here | path dirname)
+use ($repo | path join 'mod.nu') *
 
 let root = ($env.TEMP | path join $"aux-example-search-(random uuid)" | path expand)
 mkdir ($root | path join 'src')

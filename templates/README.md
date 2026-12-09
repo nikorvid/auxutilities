@@ -7,7 +7,7 @@ do not edit in place.
 | --- | --- | --- |
 | `module.nu` | `utilities/<group>.nu` | a pure-Nushell group module: private helper + two exported commands |
 | `module-powershell.nu` | `utilities/<group>.nu` | a module that wraps a `scripts/<group>.ps1`: `ps-exe`, ASCII-JSON boundary, first-stderr-line rule, `--dry-run` action |
-| `test.nu` | `tests/<group>_test.nu` | the matching test: exact assert, `assert-raises --match`, `$env.TEMP` fixture |
+| `test.nu` | `tests/<group>_test.nu` | the matching test: exact assert, `assert-raises --match`, `$env.TEMP` fixture; its `REPLACE_ME` import/command fail until adapted |
 | `index-row.md` | one row in `INDEX.md` | the catalogue row shape and its backtick / pipe rules |
 | `doc-section.md` | one section in `AGENTS.md` | prose for a new command family: bullets, example, pitfall |
 

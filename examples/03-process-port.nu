@@ -5,7 +5,10 @@
 # aux-webview-children, aux-process-stop-name, aux-process-stop-tree,
 # aux-port-check and aux-wait-for-port. Stop commands run with --dry-run only.
 # README: 03-process-port.nu — inspect a self-hosted process and its owned port.
-use ../mod.nu *
+# Parse-time form of `$env.FILE_PWD`, so the example runs from any directory.
+const here = (path self | path dirname)
+const repo = ($here | path dirname)
+use ($repo | path join 'mod.nu') *
 
 let root = ($env.TEMP | path join $"aux-example-proc-(random uuid)" | path expand)
 mkdir $root

@@ -8,7 +8,10 @@
 # aux-window-focus only raises this script's own fixture, and the dialog is
 # dismissed by stopping its fixture process.
 # README: 05-windows.nu — list, capture, focus and plan input for fixture windows.
-use ../mod.nu *
+# Parse-time form of `$env.FILE_PWD`, so the example runs from any directory.
+const here = (path self | path dirname)
+const repo = ($here | path dirname)
+use ($repo | path join 'mod.nu') *
 
 let root = ($env.TEMP | path join $"aux-example-window-(random uuid)" | path expand)
 mkdir $root

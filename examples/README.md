@@ -4,13 +4,14 @@ Runnable, self-contained examples for the `aux-` commands. Each script:
 
 - creates its own fixtures under `$env:TEMP` and removes them before exiting;
 - prints labelled results (tables, records or NUON) rather than a bare "ok";
-- runs standalone from this directory with `nu <script>.nu`, loading the library
-  through `use ../mod.nu *`.
+- runs standalone from any working directory with `nu <path>/<script>.nu`,
+  loading the library through a path derived from the script's own location.
 
 ```nu
-cd examples
-nu 01-search.nu
-nu run-all.nu        # every example + the coverage check, one exit code
+nu examples/01-search.nu          # from the repo root
+cd examples; nu run-all.nu        # every example + the coverage check, one exit code
+nu examples/run-all.nu --list     # names only
+nu examples/run-all.nu --filter log   # only 04-log.nu; exits non-zero if nothing matches
 ```
 
 Process, port and window examples start their own fixture (a loopback listener
@@ -40,7 +41,9 @@ dialog fixture is dismissed by stopping the fixture process, not by posting
 `coverage.nu` diffs the command names used by these scripts against
 `aux-catalog` and exits non-zero if any documented command is missing.
 `run-all.nu` runs every example and the coverage check as child processes,
-printing `PASS`/`FAIL` and a total.
+printing `PASS`/`FAIL` and a total. `--filter <text>` narrows the run to examples
+whose filename contains that text (coverage is skipped), `--list` prints the
+selected names, and a run that selects nothing exits non-zero.
 
 ## Command coverage
 

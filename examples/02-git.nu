@@ -4,7 +4,10 @@
 # aux-git-changed, aux-git-log, aux-project-root, aux-tool-check,
 # aux-semver-compare, aux-deps-check and the dev-env PATH helpers.
 # README: 02-git.nu — inspect a throwaway repo and probe the toolchain.
-use ../mod.nu *
+# Parse-time form of `$env.FILE_PWD`, so the example runs from any directory.
+const here = (path self | path dirname)
+const repo = ($here | path dirname)
+use ($repo | path join 'mod.nu') *
 
 let root = ($env.TEMP | path join $"aux-example-git-(random uuid)" | path expand)
 let repo = ($root | path join 'repo')

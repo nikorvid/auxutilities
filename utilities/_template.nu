@@ -15,7 +15,9 @@
 # After copying:
 #   1. add `export use <group>.nu *` to utilities/mod.nu
 #   2. copy templates/test.nu to tests/<group>_test.nu — a hyphen in the module
-#      name becomes an underscore (`dev-env.nu` -> `tests/dev_env_test.nu`)
+#      name becomes an underscore (`dev-env.nu` -> `tests/dev_env_test.nu`);
+#      the import must be `use ../utilities/<group>.nu *` (relative to tests/,
+#      not the aggregator `../mod.nu`)
 #   3. add one INDEX.md row per exported command (see templates/index-row.md)
 #   4. run `nu tests/run-tests.nu` (or just your own test while iterating)
 #

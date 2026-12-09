@@ -12,11 +12,13 @@
 # before and after, so the final `tracked_unchanged: true` is a real check, not
 # a promise.
 # README: 08-workflow.nu — grep → excerpt → backup → guarded edit → git status.
-use ../mod.nu *
+# Parse-time form of `$env.FILE_PWD`, so the example runs from any directory.
+const here = (path self | path dirname)
+const repo = ($here | path dirname)
+use ($repo | path join 'mod.nu') *
 
 const symbol = 'export def aux-grep'
 
-let repo = ($env.FILE_PWD | path dirname)
 let source = ($repo | path join 'utilities' 'search.nu')
 let before = (open --raw $source | hash sha256)
 

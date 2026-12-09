@@ -16,7 +16,10 @@
 # Usage:
 #   nu examples/coverage.nu
 #   nu examples/coverage.nu --allow-missing [aux-dialog-accept]
-use ../mod.nu *
+# Parse-time form of `$env.FILE_PWD`, so the check runs from any directory.
+const here = (path self | path dirname)
+const repo = ($here | path dirname)
+use ($repo | path join 'mod.nu') *
 
 const skip_files = ['coverage.nu' 'run-all.nu']
 
@@ -25,7 +28,6 @@ const skip_files = ['coverage.nu' 'run-all.nu']
 export def exceptions [] { [] }
 
 export def main [--allow-missing: list<string> = []] {
-  let here = $env.FILE_PWD
   let documented = (aux-catalog | get command | sort)
   let allowed = (($allow_missing | append (exceptions)) | uniq)
 

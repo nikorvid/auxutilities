@@ -7,7 +7,7 @@ PowerShell 5.1 scripts. They fall into two groups:
 | `win32.ps1` | Library backend | `utilities/win32.nu` | Screenshot, menu click, dialog list/accept, window list/focus/post, mouse click. |
 | `process.ps1` | Library backend | `utilities/process.nu` | Enumerate processes with command line and start time from `Win32_Process`. |
 | `make-fixtures.ps1` | Project tooling | Developers / CI | Regenerate the binary fixtures in `tests/fixtures/`. |
-| `check.ps1` | Project tooling | Developers before a push | Run the test suite and require a clean working tree. |
+| `check.ps1` | Project tooling | Developers before a push | Run tests, examples, catalogue check, fixture verify, and require a clean tree. |
 
 The two **backends** are implementation details: Nushell commands invoke them,
 parse their JSON/`OK` output, and never expose the flags directly except through
@@ -56,19 +56,36 @@ depend on the encoder.
 
 ## check.ps1
 
-The pre-push gate. From the repository root it:
+The pre-push gate. From the repository root it runs, in order:
 
-1. runs `nu tests\run-tests.nu` and reports a non-zero exit;
-2. runs `git status --porcelain` and lists every uncommitted path, including
-   untracked ones;
-3. exits `1` if either step fails and prints `pre-push check passed` only when
-   both pass.
+1. `nu tests\run-tests.nu` (exit 0);
+2. `nu examples\run-all.nu` (exit 0);
+3. `aux-catalog-check` — catalogue drift must produce zero findings;
+4. `scripts\make-fixtures.ps1 -Verify` — every fixture must match;
+5. `git status --porcelain` — lists uncommitted paths and fails if any exist.
+
+It stops at the first hard failure; the remaining sections are reported as
+`SKIP` (blocked by the failed one) instead of running. Output is captured, so
+passing sections print one line and only a failing section's tail is shown.
+A compact `section | result | detail | time` table is printed before exiting.
+The exit code is 0 only when every section passed.
 
 ```powershell
+# full gate, immediately before `git push`
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\check.ps1
+
+# partial run while iterating (about 20 s instead of 50 s)
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\check.ps1 -SkipExamples -AllowDirty
 ```
 
-It is intentionally strict: run it after committing, immediately before
+| Switch | Effect |
+| --- | --- |
+| `-SkipExamples` | Skip section 2 (the ~30 s example run). |
+| `-SkipFixtures` | Skip section 4 (fixture verification). |
+| `-AllowDirty` | Report uncommitted paths but pass section 5. |
+
+A section skipped by a switch is `SKIP` and does not fail the run. It is
+intentionally strict: run the full form after committing, immediately before
 `git push`. A new file that is not yet committed makes it fail by design.
 It never stages, commits, or pushes anything.
 

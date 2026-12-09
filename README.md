@@ -15,14 +15,14 @@ A pack of 43 `aux-`-prefixed Nushell commands for the work agents repeat: file s
 | `utilities/_template.nu` | Copy this when adding a new utility. |
 | `AGENTS.md` | Agent notes: machine conventions and worked examples per command family. |
 | `INDEX.md` | Agent-facing command catalog. Skills should point here. |
-| `scripts/` | PowerShell backends (`win32`, `process`) plus repo tooling (`make-fixtures`, `check`); see `scripts/README.md`. |
+| `scripts/` | PowerShell backends (`win32`, `process`) plus repo tooling: `make-fixtures.ps1` and `check.ps1` (suite + clean tree); see `scripts/README.md`. |
 | `DEPENDENCIES.md` | External tool dependencies, install steps, and Windows caveats. |
 | `SKILL.md` | Skill definition that makes this repo directly consumable by an agent. |
 | [docs/](docs/README.md) | Docs index — architecture, the 2026-12 audit with its backlog, and the agent-session diagram. |
-| `examples/` | Runnable, self-contained usage examples, one script per command family; see `examples/README.md`. |
+| `examples/` | Runnable, self-contained usage examples, one script per command family; `examples/run-all.nu` runs them all; see `examples/README.md`. |
 | `snippets/` | Task-first recipes for "I know the task, not the command"; see `snippets/README.md`. |
-| `templates/` | Starter files for a new module, test, INDEX row and AGENTS.md section; see `templates/README.md`. |
-| `tests/` | `run-tests.nu`, one `*_test.nu` per utility module, `fixtures/`, and `invariants_test.nu`. |
+| `templates/` | Starter files for a new module, test, INDEX row and AGENTS.md section; `templates/WALKTHROUGH.md` is the end-to-end walkthrough; see `templates/README.md`. |
+| `tests/` | `tests/run-tests.nu` (the whole suite), one `*_test.nu` per utility module, `fixtures/`, and `invariants_test.nu`. |
 
 ## Dependency
 
@@ -37,8 +37,10 @@ From Nushell:
 ```nu
 use 'C:\workspace2\auxutilities\mod.nu' *
 
-aux-hello "world"
+aux-grep 'export def aux-grep' utilities --ext [nu] | select file line text
 ```
+
+That returns `{file, line, text}` records — every command returns data, so you filter the result instead of parsing prose. For a smoke check that the module loads at all, `aux-hello "world"` prints `Hello, world!`.
 
 Or add the `use` line to your `config.nu` so the utilities load in every session.
 
@@ -50,7 +52,12 @@ Because commands are glob-imported into the global scope, every public command i
 nu C:\workspace2\auxutilities\tests\run-tests.nu
 ```
 
+Before a push, `scripts/check.ps1` runs the same suite and also requires a clean working tree.
+
 ## Add a utility
+
+`templates/WALKTHROUGH.md` walks through this list end to end with a worked
+example.
 
 1. Copy `utilities/_template.nu` to `utilities/<name>.nu` and rename the command.
 2. Add `export use <name>.nu *` to `utilities/mod.nu`.

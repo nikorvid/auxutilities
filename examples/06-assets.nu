@@ -3,7 +3,10 @@
 # Demonstrates asset linting and visual-baseline handling: aux-asset-lint,
 # aux-shot-accept and aux-shot-diff, over PNG/text fixtures made in temp.
 # README: 06-assets.nu — lint a fixture asset tree, then promote and diff a golden image.
-use ../mod.nu *
+# Parse-time form of `$env.FILE_PWD`, so the example runs from any directory.
+const here = (path self | path dirname)
+const repo = ($here | path dirname)
+use ($repo | path join 'mod.nu') *
 
 let root = ($env.TEMP | path join $"aux-example-assets-(random uuid)" | path expand)
 let good = ($root | path join 'good')

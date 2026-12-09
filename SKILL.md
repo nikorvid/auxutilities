@@ -11,6 +11,19 @@ Shared Nushell utilities for agent-driven software development: 43 `aux-`-prefix
 
 Read `docs/architecture.md` for the module map and design rules, `AGENTS.md` for machine conventions and worked examples, then `INDEX.md` for the current catalog. Do not assume a command exists — `aux-find-command <word>` searches by intent, exact name, description, signature and module.
 
+## Repository map
+
+| Path | What it is |
+| --- | --- |
+| `INDEX.md` | Command catalog — the stable reference. |
+| `AGENTS.md` | Per-command contract and Nushell gotchas. |
+| `docs/architecture.md` | Module map, load path, safety conventions. |
+| `snippets/` | Task → command recipes ([`snippets/README.md`](snippets/README.md)). |
+| `examples/` | Runnable scripts per family; [`run-all.nu`](examples/run-all.nu) runs them all. |
+| `templates/` | Starters for a module/test/INDEX row; [`WALKTHROUGH.md`](templates/WALKTHROUGH.md) is the end-to-end guide. |
+| `scripts/` | PowerShell backends; [`check.ps1`](scripts/check.ps1) runs the suite and requires a clean tree. |
+| `tests/` | [`run-tests.nu`](tests/run-tests.nu) is the whole suite. |
+
 ## Load
 
 ```nu

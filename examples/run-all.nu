@@ -8,12 +8,19 @@
 # hanging the run. Output from a passing example is suppressed (the examples
 # print a lot); a failure prints the child's stderr.
 #
+# Paths are derived from this file, not the working directory, so the runner
+# works from the repository root, from examples/, or from anywhere else.
+#
 # Usage:
 #   nu examples/run-all.nu
 #   nu examples/run-all.nu --timeout 30
+#   nu examples/run-all.nu --list
+#   nu examples/run-all.nu --filter log
 
 export def main [
   --timeout: int = 180  # per-child wall-clock limit, seconds
+  --list                # print the selected check names and exit
+  --filter: string = '' # only examples whose filename contains this text
 ] {
   if $timeout < 1 {
     error make { msg: $"--timeout must be >= 1, got ($timeout)" }
@@ -28,19 +35,39 @@ export def main [
     | where { |r| ($r.name | path basename) =~ '^\d\d-.*\.nu$' }
     | get name
     | sort
+    | where { |f|
+        (($filter | is-empty)
+          or (($f | path basename) | str contains $filter --ignore-case))
+      }
   )
   let coverage = ($here | path join 'coverage.nu')
+  # A filter selects individual examples; coverage spans the whole set, so it is
+  # only meaningful for an unfiltered run.
+  let filtered = (not ($filter | is-empty))
+  let checks = (
+    if $filtered {
+      $examples
+    } else {
+      $examples | append $coverage
+    }
+  )
 
-  if ($examples | is-empty) {
-    print 'No NN-*.nu examples found.'
+  if ($checks | is-empty) {
+    let why = (if $filtered { $"no example matches --filter '($filter)'" } else { 'no NN-*.nu examples found' })
+    print $"FAIL  runner  \(($why)\)"
     exit 1
+  }
+
+  if $list {
+    print ($checks | each { |f| $f | path basename } | str join (char nl))
+    exit 0
   }
 
   mut passed = 0
   mut failed = 0
   mut tag = 0
 
-  for file in ($examples | append $coverage) {
+  for file in $checks {
     let is_coverage = ($file == $coverage)
     let label = (if $is_coverage { 'coverage.nu' } else { $file | path basename })
     if not ($file | path exists) {
@@ -84,7 +111,14 @@ export def main [
     }
   }
 
-  let total = ($examples | length) + (if ($coverage | path exists) { 1 } else { 0 })
-  print $"($examples | length) examples + coverage = ($total) checks, ($passed) passed, ($failed) failed"
+  let total = ($checks | length)
+  let summary = (
+    if $filtered {
+      $"($total) checks \(filter '($filter)'\), ($passed) passed, ($failed) failed"
+    } else {
+      $"($examples | length) examples + coverage = ($total) checks, ($passed) passed, ($failed) failed"
+    }
+  )
+  print $summary
   if $failed > 0 { exit 1 }
 }
