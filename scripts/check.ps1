@@ -451,7 +451,7 @@ try {
                     Stop-Section 'PASS' $time
                     $skipped = 0
                     if ($null -ne $report -and $null -ne $report.skipped) { $skipped = $report.skipped }
-                    Add-Result $section 'PASS' "aux-doc-samples docs/*.md + SKILL/README/AGENTS: $checked sample(s), 0 failed, $skipped skipped" $time
+                    Add-Result $section 'PASS' "aux-doc-samples docs+snippets+templates *.md + SKILL/README/AGENTS: $checked sample(s), 0 failed, $skipped skipped" $time
                 }
                 else {
                     Stop-Section 'FAIL' $time
