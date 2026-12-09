@@ -2,7 +2,53 @@
 
 Small, reusable Nushell utilities shared by agents doing software-development work.
 
-A pack of 48 `aux-`-prefixed Nushell commands for the work agents repeat: file search with line numbers, exact file excerpts for edit anchors, process and port lookup, Win32 window control, git helpers, log and build-output parsing, screenshot diffing, running a child process (`aux-run`, `aux-ps`) and timing a closure (`aux-time`), syntax, stale-name and doc-sample checks (`aux-nu-check`, `aux-name-check`, `aux-doc-samples`), catalogue validation (`aux-catalog-check`) and dependency/version introspection (`aux-deps-check`, `aux-semver-compare`). Every command is tested — 20 test files — and the suite checks that the catalogue, the code and the tests agree.
+A pack of 48 `aux-`-prefixed Nushell commands for the work agents repeat: file search with line numbers, exact lines for edit anchors, process and port lookup, Win32 window control, git helpers, log and build-output parsing, plus checkers that keep docs, examples and the catalogue honest. `INDEX.md` is the full list.
+
+## Getting started
+
+Requires **Nushell ≥ 0.106** and **Windows** — the Win32, process and port commands are Windows-only; text, git, log and the checkers are portable. Then, from the repo root:
+
+```nu
+use mod.nu *
+aux-catalog | length        # 48
+```
+
+If your clone lives elsewhere, the path is absolute and works from any directory:
+
+```nu
+# skip-check: your clone is at a different path
+cd C:\path\to\auxutilities
+use mod.nu *
+```
+
+**Why `*`?** `use mod.nu *` imports every public command under its own name. Without the `*` they are namespaced (`mod aux-grep`), which is more typing for no benefit here.
+
+**Why `aux-`?** A glob import lands in the global namespace, so each command is prefixed to avoid shadowing a Nushell builtin such as `grep`, `open` or `cd`.
+
+**Every command returns data, not prose.** `aux-grep` gives `{file, line, text}` records, `aux-port-check` a record, the checkers a list of findings. Filter and select the result instead of parsing text — that is the whole point of the library.
+
+### Load it in every session
+
+Add the absolute path to `config.nu` (`$nu.config-path` prints its location):
+
+```nu
+# skip-check: your clone is at a different path
+use C:/path/to/auxutilities/mod.nu *
+```
+
+A script should use the absolute path as well. Inside this repo, `examples/*.nu` derive it from `path self`, so they run from any directory.
+
+### Where to go next
+
+| You want | Read |
+| --- | --- |
+| the full command list | [`INDEX.md`](INDEX.md) |
+| "I know the task, not the command" | [`snippets/README.md`](snippets/README.md) |
+| something that runs | [`examples/`](examples/README.md) — `examples/run-all.nu` runs them all |
+| to add a command | [`templates/WALKTHROUGH.md`](templates/WALKTHROUGH.md) |
+| why it is built this way | [`docs/architecture.md`](docs/architecture.md) |
+| the conventions and gotchas | [`AGENTS.md`](AGENTS.md) |
+| a specific error message | [`snippets/troubleshooting.md`](snippets/troubleshooting.md) |
 
 ## Layout
 
@@ -31,22 +77,6 @@ A pack of 48 `aux-`-prefixed Nushell commands for the work agents repeat: file s
 Requires Nushell ≥ 0.106 (tested on 0.117.1). The commands shell out to `git`, `powershell`/`pwsh`, `netstat`, `taskkill` and `magick` (ImageMagick); everything else is Nushell built-ins. Windows binaries are resolved by absolute path from `%SystemRoot%\System32` so a same-named executable in the current directory cannot be executed instead, and a missing tool raises from the command that needs it. `aux-deps-check` reports every tool as a `{name, found, path, capabilities, used_by, core}` row: `ready` is true when each required tool resolves and this Nushell meets the floor, `missing` lists absent required tools, and an absent tool is a row, never an error. `--only <capability>` (git, process, port, win32, screenshot, native) narrows the report to one command family and makes its tools required. `DEPENDENCIES.md` has the per-command contract.
 
 There is no compiled component: the library is plain Nushell plus two PowerShell scripts. An earlier BetterC D shared library was removed — Nushell has no FFI, so nothing could call it.
-
-## Use it
-
-From Nushell:
-
-```nu
-use 'C:\workspace2\auxutilities\mod.nu' *
-
-aux-grep 'export def aux-grep' utilities --ext [nu] | select file line text
-```
-
-That returns `{file, line, text}` records — every command returns data, so you filter the result instead of parsing prose. For a smoke check that the module loads at all, `aux-catalog | length` returns the documented command count.
-
-Or add the `use` line to your `config.nu` so the utilities load in every session.
-
-Because commands are glob-imported into the global scope, every public command is prefixed `aux-` to avoid colliding with Nushell builtins or other libraries.
 
 ## Verification
 
