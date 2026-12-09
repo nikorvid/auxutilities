@@ -67,4 +67,23 @@ let catalog = (aux-catalog)
 let unreferenced = ($catalog | get command | where { |command| $command not-in $tokens })
 assert-equal $unreferenced [] "every command is referenced by a test"
 
+# 6. `exit` must never appear as the head of a subexpression. `exit` does not
+# return, and inside an interpolated string a parenthesised group is a
+# subexpression — so a message that interpolates it runs the `exit` builtin and
+# kills the calling nu process with that status instead of raising. It shipped
+# in two error messages and was silently untestable, because the failure is
+# "nothing happened". `exit` as a plain statement (`if bad { exit 1 }`) is fine
+# and is not matched: only a parenthesised one is.
+let exit_needle = ('(' + 'exit')
+let bad_exit = (glob ($repo | path join '**/*.nu' | str replace --all '\' '/')
+    | each { |p|
+        open --raw $p
+        | lines
+        | enumerate
+        | where { |r| ($r.item | str contains $exit_needle) }
+        | each { |r| $"($p | path relative-to $repo):($r.index + 1)" }
+      }
+    | flatten)
+assert-equal $bad_exit [] "exit is never a subexpression head — that terminates nu instead of raising"
+
 print $"invariants ok: ($catalog | length) commands, ($declared | length) modules"

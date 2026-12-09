@@ -124,8 +124,8 @@ print 'pre-push checks passed'
 
 ## Ports
 
-- `aux-port-check <port>` returns `{port, listening, protocol, address, pid, process}`, resolving the owning process name. A free port is `listening: false` with nulls. Backed by one `netstat.exe -ano` call (~20ms), not a PowerShell cmdlet, and it raises when netstat itself fails rather than reporting the port free.
-- "Listening" is decided from the **foreign** address (`0.0.0.0:0` or `[::]:0` for TCP), not from the state word, so a localised `netstat` (German `ABHÖREN`, French `À L'ÉCOUTE`) parses correctly. UDP has no connection state and counts as listening. The row is parsed positionally with the pid always last, so a multi-word state column cannot crash it.
+- `aux-port-check <port>` returns `{port, listening, protocol, address, pid, process}`, resolving the owning process name. A free port is `listening: false` with nulls. Backed by one `netstat.exe -ano` call (~20ms), not a PowerShell cmdlet. `false` means netstat ran and saw no listener on that port; if netstat fails, is missing, or exits 0 with no parseable rows, the command **raises** rather than answering — so re-running `netstat` "to be sure" is wasted work.
+- "Listening" is decided from the **foreign** address (`0.0.0.0:0` or `[::]:0` for TCP), not from the state word, so a localised `netstat` parses correctly; UDP has no state and counts as listening. **Do not reimplement this by grepping for `LISTENING`** — that silently reports every port free on a non-English Windows. The positional parse and the empty-table guard are `internal.nu`'s `parse-socket-table`, tested directly because a fake binary is not needed to reach them.
 - `aux-wait-for-port <port> [--timeout 30] [--interval 250]` polls until the port opens and returns the same record; it raises on timeout. Use it after `Start-Process` instead of a fixed `sleep`. The deadline uses `date now`, so a system clock step can shorten or extend the wait.
 
 ## No compiled component

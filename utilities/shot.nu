@@ -50,7 +50,7 @@ export def aux-shot-diff [
     let why = ($result.stderr | str trim)
     error make {
       msg: (if ($why | is-empty) {
-          $"magick compare failed (exit ($result.exit_code)): ($baseline) vs ($candidate)"
+          $"magick compare failed: exit code ($result.exit_code), ($baseline) vs ($candidate)"
         } else {
           $"($why) — ($baseline) vs ($candidate)"
         })

@@ -2,7 +2,7 @@
 
 use _assert.nu *
 use ../utilities/port.nu *
-use ../utilities/internal.nu [ps-exe win-exe]
+use ../utilities/internal.nu [ps-exe win-exe parse-socket-table]
 
 # A TCP listener this test owns, so "a port listens" is not a fact about the
 # host. PowerShell binds loopback:0, reports the chosen port + its pid through a
@@ -151,6 +151,45 @@ assert-raises { aux-port-check 70000 } --match '0\.\.65535'
 assert-raises { aux-port-check -1 } --match '0\.\.65535'
 assert-raises { aux-wait-for-port $free_snapshot --timeout -1 } --match 'timeout must be >= 0'
 assert-raises { aux-wait-for-port $free_snapshot --interval 0 } --match 'interval must be >= 1'
+
+# --- parse-socket-table: the guard and the positional parse (pure, no host) ---
+#
+# The empty-table guard is the half of `aux-port-check` that a missing-netstat
+# test cannot reach: the tool ran and exited 0, but produced nothing usable. It
+# must raise rather than return `[]`, which would make every port look free.
+
+assert-raises { parse-socket-table '' } --match 'refusing to report ports as free'
+assert-raises { parse-socket-table "   \n\n\t\n" } --match 'no parseable sockets'
+# A header-only table is the realistic shape: the tool worked, the parse missed.
+assert-raises {
+    parse-socket-table "Aktive Verbindungen\n\n  Proto  Lokale Adresse  Remoteadresse  Status  PID"
+} --match 'no parseable sockets'
+# Rows with no numeric pid are dropped; if that is every row, it still raises.
+assert-raises { parse-socket-table "garbage line\nanother one" } --match 'no parseable sockets'
+
+# The state word is translated and can contain a space (`À L'ÉCOUTE`), which
+# shifts a field index for anything counting columns from the left. The pid is
+# still last, so the parse holds.
+let french = "  TCP    0.0.0.0:135    0.0.0.0:0    À L'ÉCOUTE    1556"
+let french_row = (parse-socket-table $french | first)
+assert-equal $french_row.proto 'TCP'
+assert-equal $french_row.local '0.0.0.0:135'
+assert-equal $french_row.foreign '0.0.0.0:0'
+assert-equal $french_row.pid 1556
+
+# IPv6 keeps its colon groups; the pid still parses.
+let v6_row = (parse-socket-table "  TCP    [::]:445    [::]:0    LISTENING    4" | first)
+assert-equal $v6_row.local '[::]:445'
+assert-equal $v6_row.pid 4
+
+# A UDP row has no state column at all: four fields, pid last.
+let udp_row = (parse-socket-table "  UDP    0.0.0.0:1900    *:*    8812" | first)
+assert-equal $udp_row.proto 'UDP'
+assert-equal $udp_row.pid 8812
+
+# One unparseable line does not take the good rows with it.
+let mixed = (parse-socket-table "  TCP    0.0.0.0:80    0.0.0.0:0    LISTENING    4\nnot a row")
+assert-equal ($mixed | length) 1 "junk rows are dropped, not fatal"
 
 # A broken netstat must never look like a free port. Point SystemRoot at an
 # empty directory so win-exe cannot resolve netstat.exe: both commands have to

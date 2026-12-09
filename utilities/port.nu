@@ -3,62 +3,23 @@
 # `netstat` is a single ~20ms process and covers TCP and UDP, so it beats a
 # PowerShell `Get-NetTCPConnection` call per port.
 
-use internal.nu [win-exe]
+use internal.nu [win-exe parse-socket-table]
 
 # socket rows as {proto, local, foreign, pid}.
 #
-# Parsed positionally — proto, local, foreign, and pid-is-always-last — so a
-# localised or multi-word state column cannot break (or crash) the parse.
-# A failed `netstat` raises instead of looking like "nothing is listening".
+# `parse-socket-table` owns the positional parse and the empty-table guard.
+# A failed `netstat` raises here instead of looking like "nothing is listening".
 def socket-rows [] {
   let exe = (win-exe 'netstat.exe')
   let result = (^$exe -ano | complete)
   if $result.exit_code != 0 {
     let why = ($result.stderr | str trim)
     error make {
-      msg: (if ($why | is-empty) { $"netstat failed (exit ($result.exit_code))" } else { $"netstat failed: ($why)" })
+      msg: (if ($why | is-empty) { $"netstat failed: exit code ($result.exit_code)" } else { $"netstat failed: ($why)" })
     }
   }
 
-  let rows = (
-    $result.stdout
-    | lines
-    | each { |line| $line | str trim }
-    | where { |line| not ($line | is-empty) }
-    | each { |line|
-        let f = ($line | split row -r '\s+')
-        if ($f | length) < 4 {
-          null
-        } else {
-          let proto = ($f.0 | str uppercase)
-          let pid = ($f | last)
-          # `into int` on anything but digits is a hard error, so reject the row
-          # rather than crash the whole table on an unexpected line.
-          if ($proto not-in ['TCP' 'UDP']) or ($pid !~ '^\d+$') {
-            null
-          } else {
-            {
-              proto: $proto
-              local: $f.1
-              foreign: $f.2
-              pid: ($pid | into int)
-            }
-          }
-        }
-      }
-    | compact
-  )
-
-  # An exit-0 netstat that parses to nothing (a stub, a wrapper, output this
-  # parser does not recognise) would make every port look free — a failure
-  # reported as a benign result. A real Windows netstat always lists sockets,
-  # so zero rows is an error, not an empty machine.
-  if ($rows | is-empty) {
-    error make {
-      msg: $"netstat returned no TCP/UDP rows: ($exe) exited 0 with no parseable sockets; refusing to report ports as free"
-    }
-  }
-  $rows
+  parse-socket-table $result.stdout $exe
 }
 
 # A TCP row is a listener when it has no peer; UDP has no connection at all.

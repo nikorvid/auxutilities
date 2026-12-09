@@ -40,6 +40,55 @@ export def win-exe [name: string] {
   error make { msg: $"($name) not found at ($candidate)" }
 }
 
+# Parse `netstat -ano` stdout into `{proto, local, foreign, pid}` rows.
+#
+# Parsed positionally — proto, local, foreign, and pid-is-always-last — so a
+# localised or multi-word state column cannot break (or crash) the parse.
+#
+# An empty table raises instead of returning `[]`. A real Windows netstat always
+# lists sockets, so zero rows means the tool or the parse is broken, and
+# returning nothing would make every port look free — a failure reported as a
+# benign result. This lives here rather than in port.nu so the guard can be
+# tested without faking a binary: `aux-` exports may not appear outside the
+# catalogue, and internal.nu is the unregistered home for shared helpers.
+export def parse-socket-table [stdout: string, source: string = 'netstat'] {
+  let rows = (
+    $stdout
+    | lines
+    | each { |line| $line | str trim }
+    | where { |line| not ($line | is-empty) }
+    | each { |line|
+        let f = ($line | split row -r '\s+')
+        if ($f | length) < 4 {
+          null
+        } else {
+          let proto = ($f.0 | str uppercase)
+          let pid = ($f | last)
+          # `into int` on anything but digits is a hard error, so reject the row
+          # rather than crash the whole table on an unexpected line.
+          if ($proto not-in ['TCP' 'UDP']) or ($pid !~ '^\d+$') {
+            null
+          } else {
+            {
+              proto: $proto
+              local: $f.1
+              foreign: $f.2
+              pid: ($pid | into int)
+            }
+          }
+        }
+      }
+    | compact
+  )
+
+  if ($rows | is-empty) {
+    error make {
+      msg: $"($source) returned no TCP/UDP rows: it exited 0 with no parseable sockets; refusing to report ports as free"
+    }
+  }
+  $rows
+}
+
 # Escape wax glob metacharacters in a literal path, so a directory named
 # `[x]` or `Program Files (x86)` is searched instead of being read as a
 # character class or a group.
